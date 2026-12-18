@@ -1,0 +1,11 @@
+node_modules/
+.next/
+out/
+dist/
+.expo/
+android/
+ios/
+*.log
+.env*.local
+google-services.json
+GoogleService-Info.plist

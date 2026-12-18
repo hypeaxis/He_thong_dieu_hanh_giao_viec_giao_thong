@@ -1,0 +1,21 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { formatDue, isOverdue, pushTicketId } from './format.ts';
+
+test('pushTicketId: chỉ nhận loại có WO và ticketId số dương dạng chuỗi', () => {
+  assert.equal(pushTicketId({ type: 'ASSIGNED', ticketId: '101', eventId: '9', woCode: 'WO-000101', priority: 'P1' }), 101);
+  assert.equal(pushTicketId({ type: 'CLOSED', ticketId: '7' }), 7);
+  for (const bad of [{ type: 'TEST' }, { type: 'ASSIGNED' }, { type: 'ASSIGNED', ticketId: '0' }, { type: 'ASSIGNED', ticketId: '12a' }, { type: 'ASSIGNED', ticketId: 12 }, { type: 'X', ticketId: '1' }, null, undefined]) {
+    assert.equal(pushTicketId(bad), undefined, JSON.stringify(bad));
+  }
+});
+
+test('hạn: chưa có hạn không quá hạn, WO đã kết thúc không quá hạn, giờ hiển thị theo Việt Nam', () => {
+  const past = '2026-01-01T00:00:00Z';
+  assert.equal(formatDue(null), 'Chưa có hạn');
+  assert.match(formatDue(past), /07:00/); // UTC+7
+  assert.equal(isOverdue({ dueAt: null, status: 'IN_PROGRESS' }), false);
+  assert.equal(isOverdue({ dueAt: past, status: 'PAUSED' }), true); // tạm dừng vẫn tính quá hạn (câu #25)
+  assert.equal(isOverdue({ dueAt: past, status: 'CLOSED' }), false);
+  assert.equal(isOverdue({ dueAt: past, status: 'REJECTED_BY_CD' }), false);
+});

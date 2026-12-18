@@ -1,0 +1,527 @@
+// Transport giả cho chế độ FIXTURE (TS3, file 02): kho trong bộ nhớ, theo hợp đồng v1.1.1 và ma trận file 05.
+// Chỉ để dựng giao diện khi chưa có backend; không tính là đã ghép. Mỗi lần gọi createFixtureTransport là một kho riêng.
+import type { HttpRequest, HttpResponse, Transport } from './api.ts';
+import { findTransition, type Action } from './transitions.ts';
+import { isOverdue } from './format.ts';
+import {
+  SEVERITY_PRIORITY,
+  type Alarm,
+  type AlarmRequest,
+  type Device,
+  type Evidence,
+  type EventAction,
+  type HistoryRow,
+  type Priority,
+  type Role,
+  type Schedule,
+  type Source,
+  type Status,
+  type TicketEvent,
+  type User,
+  type Wo,
+} from './types.ts';
+
+/** Mật khẩu chung của mọi tài khoản mẫu, chỉ có nghĩa trong FIXTURE */
+export const FIXTURE_PASSWORD = 'fixture-pass-1';
+
+interface Rec {
+  wo: Wo;
+  alarms: Alarm[];
+  evidences: Evidence[];
+  events: TicketEvent[];
+  /** objectKey T09 đã cấp cho lượt hiện tại */
+  issuedKeys: Set<string>;
+}
+type Actor = User | 'SYSTEM' | 'SOURCE';
+type Fail = { status: number; code: string; message: string; field?: string; currentVersion?: number };
+
+const PRIORITIES: Priority[] = ['P1', 'P2', 'P3', 'P4'];
+const STATUSES: Status[] = ['WAITING_CD', 'WAITING_FT', 'IN_PROGRESS', 'PAUSED', 'PENDING_APPROVAL', 'CLOSED', 'REJECTED_BY_CD'];
+const ACTION_EVENT: Record<Action, EventAction> = {
+  assign: 'ASSIGNED',
+  reject: 'CD_REJECTED',
+  accept: 'ACCEPTED',
+  pause: 'PAUSED',
+  resume: 'RESUMED',
+  complete: 'COMPLETED',
+  approve_ok: 'APPROVED',
+  approve_not_ok: 'REASSIGNED',
+};
+
+export function createFixtureTransport(): Transport {
+  const now = () => new Date();
+  const iso = (minutesFromNow = 0) => new Date(Date.now() + minutesFromNow * 60_000).toISOString();
+  let seq = 1000;
+  const nextId = () => ++seq;
+
+  const users: (User & { password: string })[] = [
+    { id: 10, username: 'admin.demo', fullName: 'Quản trị', phone: null, role: 'ADMIN', isActive: true, password: FIXTURE_PASSWORD },
+    { id: 20, username: 'cd.demo', fullName: 'Điều phối', phone: '0900000020', role: 'CD', isActive: true, password: FIXTURE_PASSWORD },
+    { id: 31, username: 'ft.a', fullName: 'FT A', phone: '0900000031', role: 'FT', isActive: true, password: FIXTURE_PASSWORD },
+    { id: 32, username: 'ft.b', fullName: 'FT B', phone: '0900000032', role: 'FT', isActive: true, password: FIXTURE_PASSWORD },
+  ];
+  const devices: (Device & { bindingId: string; seq: number; pushToken: string | null })[] = [];
+  const tickets = new Map<number, Rec>();
+  const sourceKeys = new Map<string, number>();
+  const idemKeys = new Map<string, { hash: string; ticketId: number }>();
+  const schedules: Schedule[] = [
+    { id: 7, title: 'Kiểm tra nguồn BTS', priority: 'P3', ftUserId: 31, ftName: 'FT A', durationMinutes: 60, cronExpr: '0 */5 * * * *', isActive: false, nextRunAt: null, version: 1 },
+  ];
+  let woSeq = 100;
+
+  const pub = ({ password: _, ...u }: User & { password: string }): User => u;
+  const user = (id: number | null | undefined) => users.find((u) => u.id === id);
+  const activeFt = (id: unknown) => users.find((u) => u.id === id && u.role === 'FT' && u.isActive);
+
+  // ---- Ghi trạng thái: một hàm duy nhất, giống bất biến của backend ----
+
+  function addEvent(r: Rec, actor: Actor, action: EventAction, from: Status | null, ftUserId: number | null, reason: string | null) {
+    const u = typeof actor === 'string' ? null : actor;
+    r.events.push({
+      id: nextId(),
+      actorType: u ? (u.role === 'FT' ? 'FT' : 'CD') : (actor as 'SYSTEM' | 'SOURCE'),
+      actorId: u?.id ?? null,
+      actorName: u?.fullName ?? null,
+      ftUserId,
+      action,
+      fromStatus: from,
+      toStatus: r.wo.status,
+      assignmentNo: r.wo.assignmentNo,
+      woVersion: r.wo.version,
+      reason,
+      createdAt: now().toISOString(),
+    });
+  }
+
+  function create(fields: Partial<Wo> & Pick<Wo, 'source' | 'title' | 'priority'>, actor: Actor, reason: string | null = null): Rec {
+    const ticketId = ++woSeq;
+    const r: Rec = {
+      wo: {
+        ticketId, woCode: 'WO-' + String(ticketId).padStart(6, '0'),
+        sourceSystem: null, externalTicketId: null, scheduleId: null, scheduledAt: null,
+        description: null, targetObject: null, status: 'WAITING_CD',
+        cdUserId: typeof actor === 'object' && actor.role === 'CD' ? actor.id : null,
+        ftUserId: null, ftName: null, assignmentNo: 0, version: 1, lastReworkReason: null,
+        dueAt: null, createdAt: now().toISOString(), closedAt: null,
+        ...fields,
+      },
+      alarms: [], evidences: [], events: [], issuedKeys: new Set(),
+    };
+    tickets.set(ticketId, r);
+    addEvent(r, actor, 'CREATED', null, null, reason);
+    return r;
+  }
+
+  function apply(r: Rec, action: Action, actor: Actor, x: { ftUserId?: number; reason?: string; dueAt?: string; description?: string | null; imageKeys?: string[] } = {}) {
+    const role: Role = typeof actor === 'string' ? 'CD' : actor.role; // SYSTEM chỉ giao WO định kỳ
+    const t = findTransition(r.wo.status, action, role);
+    if (!t) throw new Error(`fixture: ${action} không hợp lệ từ ${r.wo.status}`);
+    const wo = r.wo;
+    const from = wo.status;
+    let evFt = wo.ftUserId;
+    let evAction = ACTION_EVENT[action];
+    wo.status = t.to;
+    wo.version++;
+    if (action === 'assign' || action === 'approve_not_ok') {
+      if (action === 'approve_not_ok') {
+        const last = r.evidences[r.evidences.length - 1];
+        last.reworkReason = x.reason!;
+        last.reworkedAt = now().toISOString();
+        wo.lastReworkReason = x.reason!;
+      }
+      wo.assignmentNo++;
+      wo.ftUserId = x.ftUserId!;
+      wo.ftName = user(x.ftUserId)!.fullName;
+      if (typeof actor === 'object') wo.cdUserId = actor.id;
+      if (x.dueAt) wo.dueAt = new Date(x.dueAt).toISOString();
+      r.issuedKeys.clear();
+      evFt = wo.ftUserId;
+    } else if (action === 'reject' && role === 'FT') {
+      evAction = 'FT_REJECTED';
+      wo.ftUserId = null;
+      wo.ftName = null;
+    } else if (action === 'complete') {
+      r.evidences.push({
+        assignmentNo: wo.assignmentNo, submittedBy: wo.ftUserId!, description: x.description ?? null,
+        images: (x.imageKeys ?? []).map((k) => ({ objectKey: k, getUrl: null, expiresAt: null, errorCode: 'STORAGE_UNAVAILABLE' })),
+        submittedAt: now().toISOString(), reworkReason: null, reworkedAt: null,
+      });
+      wo.lastReworkReason = null;
+    }
+    if (wo.status === 'CLOSED' || wo.status === 'REJECTED_BY_CD') wo.closedAt = now().toISOString();
+    addEvent(r, actor, evAction, from, evFt, x.reason ?? null);
+  }
+
+  function addAlarm(r: Rec, a: AlarmRequest) {
+    r.alarms.push({ externalAlarmId: a.externalAlarmId, alarmCode: a.alarmCode, targetObject: a.targetObject, severity: a.severity, receivedAt: now().toISOString() });
+  }
+
+  // ---- Dữ liệu mẫu F-WO: đủ 7 trạng thái, có lượt bị trả, có WO quá hạn và chưa có hạn ----
+  {
+    const cd = user(20)!, a = user(31)!, b = user(32)!;
+    const alarm = (tk: string, sev: AlarmRequest['severity'], title: string) => {
+      const req: AlarmRequest = { sourceSystem: 'GNOC', externalTicketId: tk, externalAlarmId: tk + '-A1', alarmCode: 'POWER_FAIL', targetObject: 'BTS_HN_01', severity: sev, title };
+      const r = create({ source: 'ALARM', sourceSystem: 'GNOC', externalTicketId: tk, title, targetObject: req.targetObject, priority: SEVERITY_PRIORITY[sev] }, 'SOURCE');
+      addAlarm(r, req);
+      sourceKeys.set('GNOC|' + tk, r.wo.ticketId);
+      return r;
+    };
+    const manual = (title: string, priority: Priority, due: number) => create({ source: 'MANUAL', title, priority, dueAt: iso(due), targetObject: 'BTS_HN_02' }, cd);
+
+    alarm('TK001', 'MAJOR', 'Mất nguồn BTS'); // 101 WAITING_CD, chưa có hạn
+    apply(manual('Kiểm tra trạm', 'P2', 120), 'assign', cd, { ftUserId: a.id }); // 102 WAITING_FT
+    const r103 = manual('Thay ắc quy', 'P1', -60); // quá hạn
+    apply(r103, 'assign', cd, { ftUserId: a.id });
+    apply(r103, 'accept', a);
+    const r104 = manual('Đo suy hao cáp', 'P3', 300);
+    apply(r104, 'assign', cd, { ftUserId: b.id });
+    apply(r104, 'accept', b);
+    apply(r104, 'pause', b, { reason: 'Chờ cấp điện' });
+    const r105 = manual('Vệ sinh tủ nguồn', 'P4', 30); // sắp tới hạn
+    apply(r105, 'assign', cd, { ftUserId: a.id });
+    apply(r105, 'accept', a);
+    apply(r105, 'complete', a, { description: 'Đã vệ sinh và kiểm tra quạt' });
+    const r106 = alarm('TK002', 'CRITICAL', 'Mất luồng truyền dẫn');
+    apply(r106, 'assign', cd, { ftUserId: a.id, dueAt: iso(240) });
+    apply(r106, 'reject', a, { reason: 'Ngoài địa bàn' });
+    apply(r106, 'assign', cd, { ftUserId: b.id });
+    apply(r106, 'accept', b);
+    apply(r106, 'complete', b, { description: 'Đã kiểm tra nguồn' });
+    apply(r106, 'approve_not_ok', cd, { ftUserId: b.id, reason: 'Cần ảnh cầu dao' });
+    apply(r106, 'accept', b);
+    apply(r106, 'complete', b, { description: 'Đã chụp cầu dao' });
+    apply(r106, 'approve_ok', cd);
+    apply(manual('Kiểm tra cảnh báo giả', 'P4', 60), 'reject', cd, { reason: 'Trùng việc đã xử lý' }); // REJECTED_BY_CD
+    const r108 = create({ source: 'SCHEDULED', scheduleId: 7, scheduledAt: iso(-5), title: 'Kiểm tra nguồn BTS', priority: 'P3', dueAt: iso(55) }, 'SYSTEM');
+    apply(r108, 'assign', 'SYSTEM', { ftUserId: b.id });
+  }
+
+  // ---- Lỗi theo mục 7 hợp đồng ----
+  const fail = (status: number, code: string, message: string, field?: string, currentVersion?: number): never => {
+    throw { status, code, message, field, currentVersion } satisfies Fail;
+  };
+  const reasonOf = (body: Record<string, unknown>) => {
+    const s = typeof body.reason === 'string' ? body.reason.trim() : '';
+    if (s.length < 1 || s.length > 500) fail(422, 'VALIDATION_ERROR', 'Cần nhập lý do (1–500 ký tự).', 'reason');
+    return s;
+  };
+  const futureDue = (v: unknown) => {
+    const d = typeof v === 'string' ? Date.parse(v) : NaN;
+    if (!(d > Date.now())) fail(422, 'VALIDATION_ERROR', 'Hạn xử lý phải sau giờ hiện tại.', 'dueAt');
+    return v as string;
+  };
+  const page = <T>(items: T[], q: URLSearchParams) => {
+    const p = Number(q.get('page') ?? 0), size = Number(q.get('size') ?? 20);
+    if (!(p >= 0) || !(size >= 1 && size <= 100)) fail(400, 'BAD_REQUEST', 'Tham số phân trang sai.');
+    return { items: items.slice(p * size, p * size + size), page: p, size, total: items.length };
+  };
+  const roleIn = (me: User, roles: Role[]) => {
+    if (!roles.includes(me.role)) fail(403, 'FORBIDDEN', 'Không có quyền.');
+  };
+  const visible = (me: User, r: Rec | undefined) => {
+    if (!r || (me.role === 'FT' && r.wo.ftUserId !== me.id)) fail(404, 'NOT_FOUND', 'Không tìm thấy WO.');
+    return r!;
+  };
+  const detail = (me: User, r: Rec) => ({
+    ...r.wo,
+    alarms: r.alarms,
+    evidences: [...r.evidences].filter((e) => me.role !== 'FT' || e.submittedBy === me.id).reverse(),
+    events: r.events,
+  });
+  const idem = (key: string | undefined, scope: string, payload: unknown) => {
+    if (!key || !/^[0-9a-f-]{36}$/i.test(key)) fail(400, 'BAD_REQUEST', 'Thiếu Idempotency-Key.');
+    const k = scope + '|' + key, hash = JSON.stringify(payload), hit = idemKeys.get(k);
+    if (hit && hit.hash !== hash) fail(409, 'KEY_REUSED', 'Khóa đã dùng cho nội dung khác.');
+    return { hit: hit && tickets.get(hit.ticketId)!.wo, save: (ticketId: number) => idemKeys.set(k, { hash, ticketId }) };
+  };
+
+  // ---- T04–T11: kiểm theo thứ tự file 05 mục 6 ----
+  function ticketAction(me: User, r: Rec | undefined, action: string, body: Record<string, unknown>): HttpResponse {
+    const opRoles: Record<string, Role[]> = { assign: ['CD'], reject: ['CD', 'FT'], accept: ['FT'], pause: ['FT'], resume: ['FT'], 'evidence-upload-urls': ['FT'], complete: ['FT'], approve: ['CD'] };
+    if (!opRoles[action]) fail(404, 'NOT_FOUND', 'Không có thao tác này.');
+    roleIn(me, opRoles[action]);
+    const rec = visible(me, r);
+    const v = body.expectedVersion;
+    if (typeof v !== 'number' || v < 1) fail(422, 'VALIDATION_ERROR', 'Thiếu expectedVersion.', 'expectedVersion');
+    if (v !== rec.wo.version) fail(409, 'VERSION_CONFLICT', 'WO đã thay đổi. Hãy tải lại.', undefined, rec.wo.version);
+
+    if (action === 'evidence-upload-urls') {
+      if (rec.wo.status !== 'IN_PROGRESS') fail(409, 'INVALID_STATE', 'WO không ở trạng thái đang thực hiện.');
+      const files = Array.isArray(body.files) ? (body.files as { contentType?: string; sizeBytes?: number }[]) : [];
+      if (files.length < 1 || files.length > 5) fail(422, 'INVALID_IMAGE', 'Cần 1 đến 5 ảnh.', 'files');
+      for (const f of files) {
+        if (!['image/jpeg', 'image/png'].includes(f.contentType ?? '') || !(f.sizeBytes! >= 1 && f.sizeBytes! <= 5_242_880)) {
+          fail(422, 'INVALID_IMAGE', 'Ảnh JPEG/PNG, tối đa 5 MiB.', 'files');
+        }
+      }
+      const uploads = files.map((f) => {
+        const objectKey = `tmp/${rec.wo.ticketId}/${rec.wo.assignmentNo}/${me.id}/${nextId()}.${f.contentType === 'image/png' ? 'png' : 'jpg'}`;
+        rec.issuedKeys.add(objectKey);
+        // shortcut: putUrl giả, PUT sẽ lỗi mạng; thử ảnh thật cần MinIO của backend
+        return { objectKey, putUrl: 'http://fixture.invalid/' + objectKey, headers: { 'Content-Type': f.contentType! }, expiresAt: iso(10) };
+      });
+      return { status: 200, body: { uploads } };
+    }
+
+    const a: Action =
+      action === 'approve' ? (body.decision === 'not_ok' ? 'approve_not_ok' : 'approve_ok') : (action as Action);
+    if (action === 'approve' && body.decision !== 'ok' && body.decision !== 'not_ok') fail(422, 'VALIDATION_ERROR', 'decision là ok hoặc not_ok.', 'decision');
+    if (!findTransition(rec.wo.status, a, me.role)) fail(409, 'INVALID_STATE', 'Thao tác không hợp lệ ở trạng thái hiện tại.');
+
+    const x: Parameters<typeof apply>[3] = {};
+    if (a === 'reject' || a === 'pause' || a === 'approve_not_ok') x.reason = reasonOf(body);
+    if (a === 'assign' || a === 'approve_not_ok') {
+      if (!activeFt(body.ftUserId)) fail(422, 'INVALID_FT', 'FT không hợp lệ hoặc không hoạt động.', 'ftUserId');
+      x.ftUserId = body.ftUserId as number;
+    }
+    if (a === 'assign') {
+      if (rec.wo.dueAt && body.dueAt !== undefined) fail(422, 'VALIDATION_ERROR', 'WO đã có hạn, không gửi lại dueAt.', 'dueAt');
+      if (!rec.wo.dueAt) x.dueAt = futureDue(body.dueAt);
+    }
+    if (a === 'complete') {
+      const desc = typeof body.description === 'string' ? body.description.trim() : '';
+      const keys = (body.imageKeys as string[] | null | undefined) ?? [];
+      if (desc.length > 2000) fail(422, 'VALIDATION_ERROR', 'Mô tả tối đa 2.000 ký tự.', 'description');
+      if (keys.length > 5 || new Set(keys).size !== keys.length || keys.some((k) => !rec.issuedKeys.has(k))) {
+        fail(422, 'INVALID_IMAGE', 'Khóa ảnh không hợp lệ.', 'imageKeys');
+      }
+      if (!desc && keys.length === 0) fail(422, 'EVIDENCE_REQUIRED', 'Cần mô tả hoặc ảnh.', 'description');
+      x.description = desc || null;
+      x.imageKeys = keys;
+    }
+    apply(rec, a, me, x);
+    if (a === 'reject' && me.role === 'FT') {
+      return { status: 200, body: { ticketId: rec.wo.ticketId, version: rec.wo.version, status: 'WAITING_CD' } };
+    }
+    return { status: 200, body: rec.wo };
+  }
+
+  function handle(req: HttpRequest): HttpResponse {
+    const url = new URL(req.path, 'http://fixture');
+    const q = url.searchParams;
+    const seg = url.pathname.split('/').filter(Boolean);
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const route = `${req.method} /${seg.map((s) => (/^\d+$/.test(s) ? '{id}' : s)).join('/')}`;
+    const id = Number(seg.find((s) => /^\d+$/.test(s)));
+
+    if (route === 'POST /auth/login') {
+      const u = users.find((x) => x.username === body.username && x.password === body.password && x.isActive);
+      if (!u) fail(401, 'UNAUTHENTICATED', 'Sai tài khoản hoặc mật khẩu.');
+      return { status: 200, body: { accessToken: 'fixture-token-' + u!.id, expiresAt: iso(8 * 60), user: pub(u!) } };
+    }
+    const tokenId = Number(/^Bearer fixture-token-(\d+)$/.exec(req.headers.Authorization ?? '')?.[1]);
+    const me = users.find((u) => u.id === tokenId && u.isActive);
+    if (!me) return fail(401, 'UNAUTHENTICATED', 'Chưa đăng nhập hoặc hết phiên.');
+
+    switch (route) {
+      case 'POST /auth/logout': {
+        const d = devices.find((x) => x.deviceId === body.deviceId && x.bindingId === body.bindingId && x.userId === me.id);
+        if (d) Object.assign(d, { isActive: false, pushToken: null, hasPushToken: false });
+        return { status: 204 };
+      }
+      case 'GET /users': {
+        roleIn(me, ['ADMIN', 'CD']);
+        if (me.role === 'CD' && (q.get('role') ?? 'FT') !== 'FT') fail(403, 'FORBIDDEN', 'CD chỉ xem FT.');
+        let list = users.filter((u) => u.role !== 'ADMIN').map(pub);
+        if (me.role === 'CD') list = list.filter((u) => u.role === 'FT' && u.isActive).map((u) => ({ ...u, phone: null }));
+        if (q.get('role')) list = list.filter((u) => u.role === q.get('role'));
+        if (q.get('isActive')) list = list.filter((u) => String(u.isActive) === q.get('isActive'));
+        return { status: 200, body: page(list, q) };
+      }
+      case 'POST /users': {
+        roleIn(me, ['ADMIN']);
+        if (users.some((u) => u.username === body.username)) fail(409, 'USERNAME_TAKEN', 'Tên đăng nhập đã có.', 'username');
+        if (body.role !== 'CD' && body.role !== 'FT') fail(422, 'VALIDATION_ERROR', 'Vai trò là CD hoặc FT.', 'role');
+        const u = { id: nextId(), username: String(body.username), fullName: String(body.fullName), phone: (body.phone as string) ?? null, role: body.role as Role, isActive: true, password: String(body.password) };
+        users.push(u);
+        return { status: 201, body: pub(u) };
+      }
+      case 'POST /devices': {
+        roleIn(me, ['FT']);
+        const s = body.registrationSeq;
+        if (typeof s !== 'number' || !Number.isInteger(s)) fail(s == null ? 422 : 400, s == null ? 'VALIDATION_ERROR' : 'BAD_REQUEST', 'registrationSeq sai.', 'registrationSeq');
+        let d = devices.find((x) => x.deviceId === body.deviceId);
+        if (d && (s as number) <= d.seq) fail(409, 'STALE_DEVICE_REGISTRATION', 'Yêu cầu đăng ký thiết bị đã cũ.');
+        if (!d) {
+          d = { id: nextId(), userId: me.id, deviceId: String(body.deviceId), deviceName: '', platform: 'ANDROID', isActive: true, hasPushToken: false, lastSeenAt: null, bindingId: '', seq: 0, pushToken: null };
+          devices.push(d);
+        }
+        const token = (body.pushToken as string | null) ?? null;
+        Object.assign(d, { userId: me.id, deviceName: String(body.deviceName), isActive: true, pushToken: token, hasPushToken: !!token, lastSeenAt: now().toISOString(), seq: s, bindingId: `fixture-binding-${nextId()}` });
+        const { seq: _s, pushToken: _p, ...dto } = d;
+        return { status: 200, body: dto };
+      }
+      case 'GET /users/{id}/devices': {
+        roleIn(me, ['ADMIN']);
+        return { status: 200, body: page(devices.filter((d) => d.userId === id).map(({ seq: _s, pushToken: _p, bindingId: _b, ...d }) => d), q) };
+      }
+      case 'DELETE /devices/{id}': {
+        roleIn(me, ['ADMIN']);
+        const d = devices.find((x) => x.id === id) ?? fail(404, 'NOT_FOUND', 'Không có thiết bị.');
+        Object.assign(d, { isActive: false, pushToken: null, hasPushToken: false });
+        return { status: 204 };
+      }
+      case 'POST /devices/{id}/test-push': {
+        roleIn(me, ['ADMIN']);
+        const d = devices.find((x) => x.id === id) ?? fail(404, 'NOT_FOUND', 'Không có thiết bị.');
+        if (!d.isActive || !d.pushToken) fail(409, 'DEVICE_UNAVAILABLE', 'Thiết bị không dùng được.');
+        return { status: 202, body: { mode: 'MOCK', result: 'RECORDED', deviceId: d.deviceId } };
+      }
+      case 'GET /users/{id}/history': {
+        roleIn(me, ['ADMIN', 'CD']);
+        const from = q.get('from'), to = q.get('to'), day = /^\d{4}-\d{2}-\d{2}$/;
+        if (!from || !to || !day.test(from) || !day.test(to)) fail(400, 'BAD_REQUEST', 'from, to dạng YYYY-MM-DD.');
+        if (from! > to!) fail(422, 'VALIDATION_ERROR', 'from phải trước to.', 'from');
+        if (!users.some((u) => u.id === id && u.role === 'FT')) fail(404, 'NOT_FOUND', 'Không tìm thấy FT.');
+        // shortcut: trả mẫu F-HISTORY cố định (mục 3.1 file 04), không tính từ lịch sử; A09 thật do backend tính
+        return { status: 200, body: page(historySample(id), q) };
+      }
+      case 'POST /tickets': {
+        roleIn(me, ['CD']);
+        const k = idem(req.headers['Idempotency-Key'], 'T01|' + me.id, body);
+        if (k.hit) return { status: 200, body: k.hit };
+        const title = typeof body.title === 'string' ? body.title.trim() : '';
+        if (title.length < 1 || title.length > 200) fail(422, 'VALIDATION_ERROR', 'Tiêu đề 1–200 ký tự.', 'title');
+        if (!PRIORITIES.includes(body.priority as Priority)) fail(422, 'VALIDATION_ERROR', 'Ưu tiên P1–P4.', 'priority');
+        const dueAt = futureDue(body.dueAt);
+        if (body.ftUserId !== undefined && !activeFt(body.ftUserId)) fail(422, 'INVALID_FT', 'FT không hoạt động.', 'ftUserId');
+        const r = create({ source: 'MANUAL', title, priority: body.priority as Priority, dueAt: new Date(dueAt).toISOString(), description: (body.description as string) ?? null, targetObject: (body.targetObject as string) ?? null }, me);
+        if (body.ftUserId !== undefined) apply(r, 'assign', me, { ftUserId: body.ftUserId as number });
+        k.save(r.wo.ticketId);
+        return { status: 201, body: r.wo };
+      }
+      case 'GET /tickets': {
+        let list = [...tickets.values()].map((r) => r.wo);
+        if (me.role === 'FT') list = list.filter((w) => w.ftUserId === me.id);
+        const st = q.get('status')?.split(',');
+        if (st?.some((s) => !STATUSES.includes(s as Status))) fail(422, 'VALIDATION_ERROR', 'Trạng thái không hợp lệ.', 'status');
+        if (st) list = list.filter((w) => st.includes(w.status));
+        if (q.get('source')) list = list.filter((w) => w.source === (q.get('source') as Source));
+        if (q.get('priority')) list = list.filter((w) => w.priority === q.get('priority'));
+        if (q.get('ftUserId')) list = list.filter((w) => w.ftUserId === Number(q.get('ftUserId')));
+        const code = q.get('woCode')?.toUpperCase();
+        if (code) list = list.filter((w) => w.woCode.includes(code));
+        if (q.get('overdue') === 'true') list = list.filter((w) => isOverdue(w));
+        const sort = q.get('sort');
+        if (sort && sort !== 'priority,asc' && sort !== 'createdAt,desc') fail(400, 'BAD_REQUEST', 'sort không hỗ trợ.');
+        list.sort(
+          sort === 'createdAt,desc'
+            ? (a, b) => b.createdAt.localeCompare(a.createdAt) || b.ticketId - a.ticketId
+            : (a, b) => a.priority.localeCompare(b.priority) || dueKey(a).localeCompare(dueKey(b)) || a.ticketId - b.ticketId,
+        );
+        return { status: 200, body: page(list, q) };
+      }
+      case 'GET /tickets/{id}': {
+        if (['page', 'size', 'sort'].some((p) => q.has(p))) fail(400, 'BAD_REQUEST', 'T03 không phân trang.');
+        return { status: 200, body: detail(me, visible(me, tickets.get(id))) };
+      }
+      case 'POST /alarms': {
+        roleIn(me, ['ADMIN', 'CD']);
+        const a = body as unknown as AlarmRequest;
+        if (!SEVERITY_PRIORITY[a.severity]) fail(422, 'VALIDATION_ERROR', 'Mức độ không hợp lệ.', 'severity');
+        const sys = String(a.sourceSystem).trim().toUpperCase();
+        const key = sys + '|' + String(a.externalTicketId).trim();
+        const existing = tickets.get(sourceKeys.get(key) ?? -1);
+        if (existing) {
+          const done = existing.wo.status === 'CLOSED' || existing.wo.status === 'REJECTED_BY_CD';
+          if (!done && !existing.alarms.some((x) => x.externalAlarmId === a.externalAlarmId)) {
+            addAlarm(existing, a);
+            existing.wo.version++;
+            const p = SEVERITY_PRIORITY[a.severity];
+            if (p < existing.wo.priority) existing.wo.priority = p;
+          }
+          return { status: 200, body: existing.wo };
+        }
+        const r = create({ source: 'ALARM', sourceSystem: sys, externalTicketId: String(a.externalTicketId).trim(), title: a.title, targetObject: a.targetObject, priority: SEVERITY_PRIORITY[a.severity] }, 'SOURCE');
+        addAlarm(r, a);
+        sourceKeys.set(key, r.wo.ticketId);
+        return { status: 201, body: r.wo };
+      }
+      case 'GET /dashboard/summary': {
+        roleIn(me, ['ADMIN', 'CD']);
+        const all = [...tickets.values()].map((r) => r.wo);
+        const count = <K extends string>(keys: K[], f: (w: Wo) => K) =>
+          Object.fromEntries(keys.map((k) => [k, all.filter((w) => f(w) === k).length])) as Record<K, number>;
+        const byStatus = count(STATUSES, (w) => w.status);
+        return {
+          status: 200,
+          body: {
+            total: all.length, byStatus,
+            byPriority: count(PRIORITIES, (w) => w.priority),
+            bySource: count<Source>(['ALARM', 'MANUAL', 'SCHEDULED'], (w) => w.source),
+            overdue: all.filter((w) => isOverdue(w)).length,
+            cdQueue: byStatus.WAITING_CD + byStatus.PENDING_APPROVAL,
+          },
+        };
+      }
+      case 'GET /schedules':
+        roleIn(me, ['ADMIN']);
+        return { status: 200, body: page(schedules, q) };
+      case 'POST /schedules': {
+        roleIn(me, ['ADMIN']);
+        const ft = activeFt(body.ftUserId) ?? fail(422, 'INVALID_FT', 'FT không hoạt động.', 'ftUserId');
+        const s: Schedule = { ...(body as unknown as Schedule), id: nextId(), ftName: ft.fullName, nextRunAt: body.isActive ? iso(5) : null, version: 1 };
+        schedules.push(s);
+        return { status: 201, body: s };
+      }
+      case 'PATCH /schedules/{id}': {
+        roleIn(me, ['ADMIN']);
+        const s = schedules.find((x) => x.id === id) ?? fail(404, 'NOT_FOUND', 'Không có lịch.');
+        if (body.expectedVersion !== s.version) fail(409, 'VERSION_CONFLICT', 'Lịch đã thay đổi.', undefined, s.version);
+        const { expectedVersion: _v, ...changes } = body;
+        Object.assign(s, changes, { version: s.version + 1 });
+        s.nextRunAt = s.isActive ? iso(5) : null;
+        s.ftName = user(s.ftUserId)?.fullName ?? null;
+        return { status: 200, body: s };
+      }
+      case 'POST /schedules/{id}/run-now': {
+        roleIn(me, ['ADMIN']);
+        const s = schedules.find((x) => x.id === id) ?? fail(404, 'NOT_FOUND', 'Không có lịch.');
+        const k = idem(req.headers['Idempotency-Key'], 'L04|' + me.id + '|' + id, body);
+        if (k.hit) return { status: 200, body: k.hit };
+        const ft = activeFt(s.ftUserId);
+        const r = create({ source: 'SCHEDULED', scheduleId: s.id, title: s.title, priority: s.priority, dueAt: iso(s.durationMinutes) }, 'SYSTEM', ft ? null : 'SCHEDULE_FT_INACTIVE');
+        if (ft) apply(r, 'assign', 'SYSTEM', { ftUserId: ft.id });
+        k.save(r.wo.ticketId);
+        return { status: 201, body: r.wo };
+      }
+    }
+    if (req.method === 'POST' && seg[0] === 'tickets' && seg.length === 3) return ticketAction(me, tickets.get(id), seg[2], body);
+    return fail(404, 'NOT_FOUND', 'Không có đường dẫn ' + route);
+  }
+
+  return async (req) => {
+    if (req.signal?.aborted) throw Object.assign(new Error('Aborted'), { name: 'AbortError' });
+    try {
+      const res = handle(req);
+      // Sao chép sâu (JSON, như qua mạng) để màn hình không giữ tham chiếu vào kho
+      return res.body === undefined ? res : { status: res.status, body: JSON.parse(JSON.stringify(res.body)) };
+    } catch (e) {
+      const f = e as Fail;
+      if (typeof f?.status !== 'number') throw e;
+      return {
+        status: f.status,
+        body: { code: f.code, message: f.message, fieldErrors: f.field ? [{ field: f.field, message: f.message }] : [], currentVersion: f.currentVersion ?? null, traceId: 'fixture-' + nextId() },
+      };
+    }
+  };
+}
+
+function dueKey(w: Wo) {
+  return w.dueAt ?? '\uffff'; // chưa có hạn xếp cuối
+}
+
+/** Mẫu A09 mục 3.1 file 04: B được giao hai lần, 1.020 giây, một lần bị trả */
+function historySample(ftUserId: number): HistoryRow[] {
+  return [
+    {
+      ftUserId, ticketId: 205, woCode: 'WO-000205', title: 'Kiểm tra nguồn', status: 'CLOSED',
+      assignedAt: '2026-12-17T01:58:00Z', acceptedAt: '2026-12-17T02:00:00Z', completedAt: '2026-12-17T02:32:00Z',
+      closedAt: '2026-12-17T02:35:00Z', processingSeconds: 1020, reworkCount: 1, rejectionReason: null,
+      attempts: [
+        { assignmentNo: 2, assignedAt: '2026-12-17T01:58:00Z', acceptedAt: '2026-12-17T02:00:00Z', completedAt: '2026-12-17T02:10:00Z', processingSeconds: 600, rejectedAt: null, rejectionReason: null, reworkedAt: '2026-12-17T02:20:00Z', reworkReason: 'Cần ảnh mới' },
+        { assignmentNo: 3, assignedAt: '2026-12-17T02:20:00Z', acceptedAt: '2026-12-17T02:25:00Z', completedAt: '2026-12-17T02:32:00Z', processingSeconds: 420, rejectedAt: null, rejectionReason: null, reworkedAt: null, reworkReason: null },
+      ],
+    },
+  ];
+}
