@@ -32,8 +32,9 @@ export default function LoginPage() {
 
   return (
     <main className="login">
-      <h1>Hệ thống giao việc WO</h1>
-      <form onSubmit={onSubmit} className="card stack">
+      <form onSubmit={onSubmit} className="login-card">
+        <p className="wordmark">Giao việc WO</p>
+        <h1>Đăng nhập</h1>
         <label>
           Tài khoản
           <input name="username" autoComplete="username" required autoFocus />
@@ -47,13 +48,13 @@ export default function LoginPage() {
             {error}
           </p>
         )}
-        <button disabled={busy}>{busy ? 'Đang đăng nhập…' : 'Đăng nhập'}</button>
+        <button type="submit" disabled={busy}>{busy ? 'Đang đăng nhập…' : 'Đăng nhập'}</button>
+        {dataMode === 'FIXTURE' && (
+          <p className="muted">
+            Dữ liệu mẫu: admin.demo hoặc cd.demo, mật khẩu {FIXTURE_PASSWORD}. Tải lại trang là mất phiên và dữ liệu đã sửa.
+          </p>
+        )}
       </form>
-      {dataMode === 'FIXTURE' && (
-        <p className="muted">
-          Dữ liệu mẫu: admin.demo hoặc cd.demo, mật khẩu {FIXTURE_PASSWORD}. Tải lại trang là mất phiên và dữ liệu đã sửa.
-        </p>
-      )}
     </main>
   );
 }

@@ -28,42 +28,44 @@ function TicketTable() {
       </p>
       <LoadState loading={loading && !data} error={error} onRetry={reload} />
       {data && (
-        <table>
-          <thead>
-            <tr>
-              <th>Mã</th>
-              <th>Tiêu đề</th>
-              <th>Nguồn</th>
-              <th>Ưu tiên</th>
-              <th>FT được giao</th>
-              <th>Trạng thái</th>
-              <th>Hạn</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.items.map((w) => (
-              <tr key={w.ticketId}>
-                <td>{w.woCode}</td>
-                <td>{w.title}</td>
-                <td>{SOURCE_LABEL[w.source]}</td>
-                <td>{w.priority}</td>
-                <td>{w.ftName ?? '—'}</td>
-                <td>{STATUS_LABEL[w.status]}</td>
-                <td className={isOverdue(w) ? 'error' : undefined}>
-                  {formatDue(w.dueAt)}
-                  {isOverdue(w) && ' (quá hạn)'}
-                </td>
-              </tr>
-            ))}
-            {data.items.length === 0 && (
+        <div className="table-wrap">
+          <table>
+            <thead>
               <tr>
-                <td colSpan={7} className="muted">
-                  Không có WO nào.
-                </td>
+                <th>Mã</th>
+                <th>Tiêu đề</th>
+                <th>Nguồn</th>
+                <th>Ưu tiên</th>
+                <th>FT được giao</th>
+                <th>Trạng thái</th>
+                <th>Hạn</th>
               </tr>
-            )}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {data.items.map((w) => (
+                <tr key={w.ticketId}>
+                  <td>{w.woCode}</td>
+                  <td>{w.title}</td>
+                  <td>{SOURCE_LABEL[w.source]}</td>
+                  <td>{w.priority}</td>
+                  <td>{w.ftName ?? '—'}</td>
+                  <td>{STATUS_LABEL[w.status]}</td>
+                  <td className={isOverdue(w) ? 'error' : undefined}>
+                    {formatDue(w.dueAt)}
+                    {isOverdue(w) && ' (quá hạn)'}
+                  </td>
+                </tr>
+              ))}
+              {data.items.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="muted">
+                    Không có WO nào.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       )}
     </>
   );

@@ -1,34 +1,33 @@
+/* Giao diện theo mẫu ePass (cổng khách hàng customer.giaothongso.com.vn, đo ngày 20/12/2026).
+   Giá trị gốc của ePass giữ nguyên tên; chỗ đổi để đạt tương phản WCAG AA có ghi "AA". */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+  --brand: #ff7b1f;
+  --brand-gradient: linear-gradient(135deg, #fe8c00, #ff4f80);
+  --brand-soft: #ffe2cd;
+  /* AA: cam ePass chỉ đạt 2.6:1 khi làm chữ; chữ, link và nút có chữ trắng dùng cam đậm */
+  --brand-text: #c2410c;
+  --brand-text-strong: #9a3412;
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
+  --bg: #fbfbfb;
+  --bg-high: #f4f4f4;
+  --surface: #fff;
+  --border: #e9e9e9;
+  /* AA: viền ô nhập cần 3:1 (ePass dùng rgba(0,0,0,.12)) */
+  --border-input: #949494;
 
-html {
-  height: 100%;
-}
+  --text: #222;
+  --text-subtle: #4e4e4e;
+  --text-disable: #bdbdbd;
+  /* AA: ePass #e03 đạt 4.48:1 */
+  --danger: #cc0029;
 
-html,
-body {
-  max-width: 100vw;
-  overflow-x: hidden;
-}
-
-body {
-  min-height: 100%;
-  display: flex;
-  flex-direction: column;
-  color: var(--foreground);
-  background: var(--background);
-  font-family: Arial, Helvetica, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-3xl: 24px;
+  --shadow: 0 2px 1px -1px hsla(0, 0%, 91.4%, 0.6), 0 1px 2px 0 hsla(0, 0%, 91.4%, 0.4), 0 1px 3px 0 hsla(0, 0%, 91.4%, 0.3);
+  --shadow-card: 0 4px 12px rgba(0, 0, 0, 0.1);
 }
 
 * {
@@ -37,50 +36,301 @@ body {
   margin: 0;
 }
 
+html {
+  height: 100%;
+}
+
+body {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  color: var(--text);
+  background: var(--bg);
+  font-family: var(--font-sans), system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
 a {
   color: inherit;
   text-decoration: none;
 }
 
-@media (prefers-color-scheme: dark) {
-  html {
-    color-scheme: dark;
+:focus-visible {
+  outline: 2px solid var(--brand-text);
+  outline-offset: 2px;
+}
+
+/* ---- Nút: chính (cam đậm), phụ (trắng bo tròn như nút trên thanh đầu trang ePass), link ---- */
+button {
+  font: inherit;
+  font-weight: 500;
+  min-height: 40px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: var(--radius-xl);
+  background: var(--brand-text);
+  color: #fff;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+button:hover:not(:disabled) {
+  background: var(--brand-text-strong);
+}
+button:disabled {
+  background: #ebebeb;
+  color: var(--text-disable);
+  cursor: default;
+}
+button.secondary {
+  min-height: 42px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-2xl);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+button.secondary:hover:not(:disabled) {
+  background: var(--bg-high);
+}
+button.link {
+  min-height: 0;
+  padding: 0;
+  background: none;
+  color: var(--brand-text);
+  text-decoration: underline;
+}
+button.link:hover:not(:disabled) {
+  background: none;
+  color: var(--brand-text-strong);
+}
+
+/* ---- Ô nhập ---- */
+label {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--text-subtle);
+}
+input,
+select,
+textarea {
+  font: inherit;
+  color: var(--text);
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--brand-text);
+  box-shadow: 0 0 0 1px var(--brand-text);
+}
+
+h1 {
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 1.2;
+  margin-bottom: 16px;
+}
+h2 {
+  font-size: 18px;
+  font-weight: 600;
+  margin: 8px 0;
+}
+.muted {
+  color: var(--text-subtle);
+}
+.error {
+  color: var(--danger);
+}
+.stack {
+  display: grid;
+  gap: 16px;
+}
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow);
+  padding: 16px 20px;
+}
+a.card:hover {
+  border-color: var(--brand);
+}
+
+/* ---- Đăng nhập: nền dải cam, thẻ trắng bo 24px ở giữa ---- */
+.login {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 24px 16px;
+  background: var(--brand-gradient);
+}
+.login-card {
+  width: 100%;
+  max-width: 420px;
+  display: grid;
+  gap: 20px;
+  padding: 32px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-3xl);
+  box-shadow: var(--shadow-card);
+}
+.login-card h1 {
+  text-align: center;
+  margin: 0;
+}
+.login-card button[type='submit'] {
+  min-height: 48px;
+  font-size: 18px;
+}
+.wordmark {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--brand-text);
+  text-align: center;
+}
+
+/* ---- Khung quản trị: thanh đầu trang dải cam 60px, menu trái, nội dung ---- */
+.shell {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 232px 1fr;
+  grid-template-rows: 60px 1fr;
+}
+.topbar {
+  grid-column: 1 / -1;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  background: var(--brand-gradient);
+}
+/* Chữ trắng trên dải cam không đủ tương phản, nên mọi chữ trên thanh nằm trên nền trắng */
+.topbar .wordmark {
+  margin-right: auto;
+  font-size: 18px;
+  padding: 6px 14px;
+  border-radius: var(--radius-2xl);
+  background: var(--surface);
+}
+.topbar .who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 16px;
+  border-radius: var(--radius-2xl);
+  background: var(--surface);
+  font-weight: 500;
+}
+.sidenav {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 16px 12px;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+}
+.sidenav a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: var(--radius-lg);
+  font-weight: 500;
+  color: var(--text-subtle);
+}
+.sidenav a:hover {
+  background: var(--bg-high);
+}
+.sidenav a[aria-current='page'] {
+  background: var(--brand-soft);
+  color: var(--brand-text-strong);
+}
+.page {
+  padding: 24px;
+  min-width: 0;
+}
+.badge {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: var(--radius-2xl);
+  background: var(--brand-soft);
+  color: var(--brand-text-strong);
+}
+@media (max-width: 767px) {
+  .shell {
+    grid-template-columns: 1fr;
+    grid-template-rows: 60px auto 1fr;
+  }
+  .sidenav {
+    display: flex;
+    overflow-x: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .topbar .who {
+    display: none;
   }
 }
 
-/* ---- Khung quản trị (W01) ---- */
-:root {
-  --muted: #666;
-  --line: #ddd;
-  --error: #c62828;
-  --accent: #1565c0;
+/* ---- Dashboard ---- */
+.grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
 }
-button {
-  font: inherit;
-  padding: 6px 14px;
-  border: 1px solid var(--accent);
-  background: var(--accent);
-  color: #fff;
-  border-radius: 6px;
-  cursor: pointer;
+.stat {
+  display: grid;
+  gap: 4px;
 }
-button:disabled { opacity: 0.6; cursor: default; }
-button.link { background: none; border: none; color: var(--accent); padding: 0; text-decoration: underline; }
-input, select, textarea { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; width: 100%; }
-label { display: grid; gap: 4px; }
-h1 { font-size: 1.5rem; margin-bottom: 12px; }
-h2 { font-size: 1.1rem; margin: 8px 0; }
-.muted { color: var(--muted); }
-.error { color: var(--error); }
-.stack { display: grid; gap: 12px; }
-.card { border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; }
-.login { max-width: 360px; margin: 10vh auto; padding: 0 16px; display: grid; gap: 16px; }
-.topbar { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; padding: 10px 24px; border-bottom: 1px solid var(--line); }
-.topbar nav { display: flex; gap: 16px; flex: 1; }
-.topbar nav a[aria-current='page'] { font-weight: bold; text-decoration: underline; }
-.page { padding: 24px; }
-.grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
-.stat { display: grid; gap: 4px; }
-.stat b { font-size: 1.6rem; }
-table { border-collapse: collapse; width: 100%; }
-th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--line); }
+.stat b {
+  font-size: 28px;
+  font-weight: 600;
+}
+
+/* ---- Bảng: ePass không có bảng công khai, dựng theo bộ màu của họ ---- */
+.table-wrap {
+  overflow-x: auto;
+}
+table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+}
+th,
+td {
+  text-align: left;
+  padding: 12px;
+  border-bottom: 1px solid var(--border);
+}
+th,
+td:first-child {
+  white-space: nowrap;
+}
+th {
+  background: var(--bg-high);
+  font-size: 14px;
+  font-weight: 600;
+}
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+tbody tr:hover td {
+  background: #fffaf3;
+}
