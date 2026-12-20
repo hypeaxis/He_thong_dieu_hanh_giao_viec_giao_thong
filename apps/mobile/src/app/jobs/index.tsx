@@ -1,8 +1,9 @@
 import { useCallback, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Link, Stack, useFocusEffect } from 'expo-router';
 import { formatDue, isOverdue, SOURCE_LABEL, STATUS_LABEL, type Status, type Wo } from '@wo/shared';
 import { useSession } from '../../session';
+import { c, radius } from '../../theme';
 
 // Bốn tab theo file 08 mục M02; Đang thực hiện gồm cả Tạm dừng
 const TABS: { label: string; status: Status[] }[] = [
@@ -11,7 +12,6 @@ const TABS: { label: string; status: Status[] }[] = [
   { label: 'Chờ duyệt', status: ['PENDING_APPROVAL'] },
   { label: 'Đã đóng', status: ['CLOSED'] },
 ];
-const PRIORITY_COLOR = { P1: '#c62828', P2: '#ef6c00', P3: '#1565c0', P4: '#607d8b' } as const;
 
 // M01: đọc T02 theo tab. Kéo làm mới, tải thêm theo total, ô đếm và nhãn "Bị trả lại" thuộc M02.
 export default function MyJobsScreen() {
@@ -40,40 +40,53 @@ export default function MyJobsScreen() {
       <Stack.Screen
         options={{
           headerRight: () => (
-            <Pressable onPress={logout} accessibilityRole="button" hitSlop={8}>
+            <Pressable onPress={logout} accessibilityRole="button" hitSlop={12}>
               <Text style={s.link}>Đăng xuất</Text>
             </Pressable>
           ),
         }}
       />
-      <Text style={s.muted}>{user?.fullName}</Text>
-      <View style={s.tabs} accessibilityRole="tablist">
+      <Text style={s.hello}>Xin chào, {user?.fullName}</Text>
+      {/* Mẫu ePass: dãy chip lọc ngang, chip đang chọn tô màu */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.chipsBar} contentContainerStyle={s.chips} accessibilityRole="tablist">
         {TABS.map((t, i) => (
-          <Pressable key={t.label} onPress={() => (setItems(undefined), setTab(i))} style={[s.tab, i === tab && s.tabOn]} accessibilityRole="tab" accessibilityState={{ selected: i === tab }}>
-            <Text style={i === tab ? s.tabTextOn : undefined}>{t.label}</Text>
+          <Pressable key={t.label} onPress={() => (setItems(undefined), setTab(i))} style={[s.chip, i === tab && s.chipOn]} accessibilityRole="tab" accessibilityState={{ selected: i === tab }}>
+            <Text style={[s.chipText, i === tab && s.chipTextOn]}>{t.label}</Text>
           </Pressable>
         ))}
-      </View>
+      </ScrollView>
       {error && <Text style={s.error}>{error}</Text>}
       <FlatList
         data={items ?? []}
         keyExtractor={(w) => String(w.ticketId)}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void load()} />}
-        ListEmptyComponent={items && !loading ? <Text style={s.muted}>Không có việc.</Text> : undefined}
-        contentContainerStyle={{ gap: 8, paddingBottom: 24 }}
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void load()} colors={[c.brandText]} />}
+        ListEmptyComponent={items && !loading ? <Text style={s.empty}>Không có việc.</Text> : undefined}
+        contentContainerStyle={s.list}
         renderItem={({ item: w }) => (
+          // Mẫu ePass "Lịch sử giao dịch": mã trong nhãn xám, mốc giờ bên phải, 3 ô thông tin bên dưới
           <Link href={{ pathname: '/jobs/[id]', params: { id: w.ticketId } }} asChild>
-            <Pressable style={s.card} accessibilityRole="button">
+            <Pressable style={s.card} android_ripple={{ color: c.brandSoft }} accessibilityRole="button" accessibilityHint="Mở chi tiết việc">
               <View style={s.row}>
                 <Text style={s.code}>{w.woCode}</Text>
-                <Text style={[s.badge, { backgroundColor: PRIORITY_COLOR[w.priority] }]}>{w.priority}</Text>
+                <View style={s.due}>
+                  <Text style={s.small}>Hạn xử lý</Text>
+                  <Text style={isOverdue(w) ? s.dueLate : s.dueText}>
+                    {formatDue(w.dueAt)}
+                    {isOverdue(w) && ' · quá hạn'}
+                  </Text>
+                </View>
               </View>
               <Text style={s.title}>{w.title}</Text>
-              <Text>{STATUS_LABEL[w.status]} · {SOURCE_LABEL[w.source]}</Text>
-              <Text style={isOverdue(w) ? s.error : s.muted}>
-                Hạn: {formatDue(w.dueAt)}
-                {isOverdue(w) && ' (quá hạn)'}
-              </Text>
+              <View style={s.row}>
+                <Text style={s.muted} numberOfLines={1}>{w.targetObject ?? ''}</Text>
+                <Text style={s.link}>Xem chi tiết</Text>
+              </View>
+              <View style={s.divider} />
+              <View style={s.boxes}>
+                <Box label="Ưu tiên" value={w.priority} />
+                <Box label="Nguồn" value={SOURCE_LABEL[w.source]} />
+                <Box label="Trạng thái" value={STATUS_LABEL[w.status]} />
+              </View>
             </Pressable>
           </Link>
         )}
@@ -82,18 +95,41 @@ export default function MyJobsScreen() {
   );
 }
 
+function Box({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={s.box}>
+      <Text style={s.boxLabel}>{label}</Text>
+      <Text style={s.boxValue}>{value}</Text>
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
-  page: { flex: 1, padding: 12, gap: 8, backgroundColor: '#f5f5f5' },
-  tabs: { flexDirection: 'row', gap: 4 },
-  tab: { flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 6, backgroundColor: '#e0e0e0' },
-  tabOn: { backgroundColor: '#1565c0' },
-  tabTextOn: { color: '#fff', fontWeight: 'bold' },
-  card: { backgroundColor: '#fff', borderRadius: 8, padding: 12, gap: 4 },
-  row: { flexDirection: 'row', justifyContent: 'space-between' },
-  code: { fontWeight: 'bold' },
-  badge: { color: '#fff', paddingHorizontal: 8, borderRadius: 4, overflow: 'hidden' },
-  title: { fontSize: 16 },
-  muted: { color: '#666' },
-  error: { color: '#c62828' },
-  link: { color: '#1565c0' },
+  page: { flex: 1, backgroundColor: c.bg },
+  hello: { paddingHorizontal: 16, paddingTop: 12, color: c.textSubtle },
+  chipsBar: { flexGrow: 0 },
+  chips: { gap: 8, paddingHorizontal: 16, paddingVertical: 12 },
+  chip: { minHeight: 40, paddingHorizontal: 16, justifyContent: 'center', borderRadius: radius.pill, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border },
+  chipOn: { backgroundColor: c.brandText, borderColor: c.brandText },
+  chipText: { color: c.textSubtle, fontWeight: '500' },
+  chipTextOn: { color: '#fff' },
+  list: { gap: 12, paddingHorizontal: 16, paddingBottom: 24 },
+  // Link asChild bỏ qua style dạng hàm nên dùng android_ripple thay trạng thái pressed
+  card: { backgroundColor: c.surface, borderRadius: radius.card, padding: 16, gap: 8, overflow: 'hidden' },
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
+  code: { backgroundColor: c.bg, borderRadius: radius.lg, paddingHorizontal: 10, paddingVertical: 4, fontSize: 16, fontWeight: '600', color: c.text, overflow: 'hidden' },
+  due: { alignItems: 'flex-end' },
+  small: { fontSize: 12, color: c.textSubtle },
+  dueText: { color: c.text },
+  dueLate: { color: c.danger, fontWeight: '600' },
+  title: { fontSize: 17, fontWeight: '600', color: c.text },
+  muted: { flex: 1, color: c.textSubtle },
+  divider: { borderTopWidth: 1, borderStyle: 'dashed', borderColor: c.border, marginVertical: 4 },
+  boxes: { flexDirection: 'row', gap: 8 },
+  box: { flex: 1, borderWidth: 1, borderColor: c.border, borderRadius: radius.xl, paddingVertical: 8, paddingHorizontal: 6, alignItems: 'center', gap: 2 },
+  boxLabel: { fontSize: 12, color: c.brandText },
+  boxValue: { fontSize: 13, fontWeight: '600', color: c.text, textAlign: 'center' },
+  empty: { textAlign: 'center', color: c.textSubtle, marginTop: 32 },
+  error: { color: c.danger, paddingHorizontal: 16 },
+  link: { color: c.brandText, fontWeight: '500' },
 });
