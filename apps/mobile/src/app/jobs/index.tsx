@@ -3,6 +3,7 @@ import { ActivityIndicator, AppState, FlatList, Pressable, RefreshControl, Scrol
 import { Link, Stack, useFocusEffect } from 'expo-router';
 import { formatDue, isOverdue, SOURCE_LABEL, STATUS_LABEL, type Status, type Wo } from '@wo/shared';
 import { appendUnique } from '../../jobs';
+import { onJobsChanged } from '../../push/inbox';
 import { useSession } from '../../session';
 import { c, radius } from '../../theme';
 
@@ -62,9 +63,11 @@ export default function MyJobsScreen() {
     useCallback(() => {
       const stop = load();
       const sub = AppState.addEventListener('change', (st) => st === 'active' && load());
+      const offPush = onJobsChanged(load); // có thông báo khi app đang mở (M05)
       return () => {
         stop();
         sub.remove();
+        offPush();
       };
     }, [load]),
   );

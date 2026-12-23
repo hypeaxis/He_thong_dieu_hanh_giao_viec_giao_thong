@@ -17,6 +17,26 @@ export interface PushAdapter {
 
 const noop = () => () => {};
 
+type Listener = (data: PushPayload) => void;
+const mock = { fg: new Set<Listener>(), open: new Set<Listener>(), held: null as PushPayload | null };
+const on = (set: Set<Listener>, cb: Listener) => (set.add(cb), () => void set.delete(cb));
+
+/**
+ * Chỉ bản MOCK (gọi từ app/+native-intent.tsx): `adb shell am start -d "wodemo://mock-push?as=open&type=ASSIGNED&ticketId=101&eventId=9"`
+ * giả lập chạm thông báo (as=open) hoặc nhận khi app đang mở (as=fg), để thử M05 trên máy khi chưa có FCM.
+ */
+export function mockPush(url: string) {
+  const data: Record<string, string> = {};
+  for (const kv of (url.split('?')[1] ?? '').split('&')) {
+    const [k, v = ''] = kv.split('=');
+    if (k) data[decodeURIComponent(k)] = decodeURIComponent(v);
+  }
+  const { as, ...payload } = data;
+  if (as === 'fg') mock.fg.forEach((cb) => cb(payload));
+  else if (mock.open.size) mock.open.forEach((cb) => cb(payload));
+  else mock.held = payload; // khởi động nguội: giữ như getInitialNotification
+}
+
 /** MOCK: backend chỉ ghi đích gửi, máy không nhận thật (file 10 mục 3) */
 const mockAdapter = (installId: () => string | null): PushAdapter => ({
   requestPermission: async () => true,
@@ -25,8 +45,12 @@ const mockAdapter = (installId: () => string | null): PushAdapter => ({
     return id ? 'mock-' + id : null;
   },
   onTokenChange: noop,
-  onForeground: noop,
-  onOpened: noop,
+  onForeground: (cb) => on(mock.fg, cb),
+  onOpened(cb) {
+    if (mock.held) cb(mock.held);
+    mock.held = null;
+    return on(mock.open, cb);
+  },
 });
 
 /** installId: deviceId của bản cài (M02 cấp), dùng làm token giả riêng theo máy */
@@ -35,6 +59,3 @@ export function createPushAdapter(installId: () => string | null): PushAdapter {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   return PUSH_PROVIDER === 'FCM' ? require('./fcm').fcmAdapter : mockAdapter(installId);
 }
-
-/** ticketId hợp lệ để mở T03 (có test ở gói dùng chung) */
-export { pushTicketId as ticketIdOf } from '@wo/shared';

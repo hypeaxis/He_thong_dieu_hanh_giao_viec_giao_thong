@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { allowedActions, ApiError, formatDue, formatTime, isOverdue, SOURCE_LABEL, STATUS_LABEL, type Action, type WoDetail } from '@wo/shared';
+import { onJobsChanged } from '../../push/inbox';
 import { useSession } from '../../session';
 import { c, radius } from '../../theme';
 
@@ -56,9 +57,11 @@ export default function JobDetailScreen() {
     useCallback(() => {
       const stop = load();
       const sub = AppState.addEventListener('change', (st) => st === 'active' && load());
+      const offPush = onJobsChanged(load); // CD vừa giao lại hoặc duyệt đóng (M05)
       return () => {
         stop?.();
         sub.remove();
+        offPush();
       };
     }, [load]),
   );

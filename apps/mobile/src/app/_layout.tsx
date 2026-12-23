@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { PushBridge } from '../push/PushBridge';
 import { SessionProvider, useSession } from '../session';
 import { c } from '../theme';
 
@@ -34,6 +35,7 @@ export default function RootLayout() {
   return (
     <SessionProvider>
       <Routes />
+      <PushBridge />
       <StatusBar style="dark" />
     </SessionProvider>
   );
