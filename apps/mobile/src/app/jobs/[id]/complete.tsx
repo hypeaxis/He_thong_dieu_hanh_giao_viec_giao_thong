@@ -23,6 +23,8 @@ export default function CompleteScreen() {
   const [picking, setPicking] = useState(false);
   const [msg, setMsg] = useState<string>();
   const [photoMsg, setPhotoMsg] = useState<string>();
+  // Đã có ảnh tải lỗi hoặc bị từ chối: nếu FT bỏ hết ảnh thì hỏi lại trước khi nộp chỉ chữ (M04)
+  const [photoFailed, setPhotoFailed] = useState(false);
 
   const key = wo && user ? draftKey(user.id, wo.ticketId, wo.assignmentNo) : undefined;
 
@@ -70,11 +72,17 @@ export default function CompleteScreen() {
     }
   }
 
-  async function submit() {
+  async function submit(textOnlyOk = false) {
     if (!wo || busy) return; // chặn nhấn đôi
     const description = text.trim();
     if (!description && photos.length === 0) return setMsg('Cần mô tả hoặc ít nhất 1 ảnh.');
     if (description.length > MAX_DESCRIPTION) return setMsg(`Mô tả tối đa ${MAX_DESCRIPTION.toLocaleString('vi-VN')} ký tự.`);
+    if (photoFailed && photos.length === 0 && !textOnlyOk) {
+      return Alert.alert('Nộp chỉ mô tả?', 'Ảnh lỗi đã bị bỏ hết. Lượt này sẽ chỉ có mô tả, không có ảnh.', [
+        { text: 'Để tôi thêm ảnh', style: 'cancel' },
+        { text: 'Nộp chỉ mô tả', onPress: () => void submit(true) },
+      ]);
+    }
     // Kiểm tra từng ảnh trước khi xin link; báo cạnh ảnh
     const bad = photos.map((p) => ({ ...p, error: photoProblem(p) ?? undefined }));
     if (bad.some((p) => p.error)) {
@@ -93,7 +101,10 @@ export default function CompleteScreen() {
         onChange: (p) => keep({ photos: p }),
       });
       keep({ photos: up.photos });
-      if (!up.ok) return setPhotoMsg('Có ảnh chưa tải lên được. Bấm Gửi để thử lại, hoặc bỏ ảnh lỗi.');
+      if (!up.ok) {
+        setPhotoFailed(true);
+        return setPhotoMsg('Có ảnh chưa tải lên được. Bấm Gửi để thử lại, hoặc bỏ ảnh lỗi.');
+      }
       const imageKeys = up.photos.map((p) => p.objectKey!);
       await api.complete(wo.ticketId, { expectedVersion: sent.version, ...(description ? { description } : {}), imageKeys });
       finish();
@@ -103,6 +114,7 @@ export default function CompleteScreen() {
         if (e.body.code === 'INVALID_IMAGE' || fe?.field === 'imageKeys' || fe?.field === 'files') {
           // Server từ chối ảnh: giữ ảnh, bỏ khóa cũ để lần sau xin link mới; không tự bỏ ảnh để gửi chữ
           keep({ photos: resetUploads(photos) });
+          setPhotoFailed(true);
           setPhotoMsg(fe?.message ?? e.body.message);
         } else setMsg(fe?.message ?? e.body.message);
         return;
@@ -208,7 +220,7 @@ export default function CompleteScreen() {
       {msg && <Text style={s.error} accessibilityRole="alert">{msg}</Text>}
       <Pressable
         style={({ pressed }) => [s.button, pressed && s.pressed, locked && s.disabled]}
-        onPress={submit}
+        onPress={() => void submit()}
         disabled={locked}
         accessibilityRole="button"
         accessibilityState={{ disabled: locked, busy }}

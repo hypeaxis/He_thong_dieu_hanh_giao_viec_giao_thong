@@ -61,7 +61,8 @@ export function createSeqAllocator(store: KeyValueStore, newId: () => string) {
 export type SeqAllocator = ReturnType<typeof createSeqAllocator>;
 
 export type RegisterOutcome =
-  | { kind: 'ok'; deviceId: string; bindingId: string }
+  /** pushToken: token đã gửi, để biết khi nào cần đăng ký lại (M05) */
+  | { kind: 'ok'; deviceId: string; bindingId: string; pushToken: string | null }
   /** 409 STALE_DEVICE_REGISTRATION: server đã nhận số mới hơn, bỏ yêu cầu này và không tự gửi lại */
   | { kind: 'stale' }
   /** Phiên đã đổi trong lúc chờ: bỏ kết quả */
@@ -89,9 +90,17 @@ export async function registerDevice(d: {
   if (!d.isCurrent()) return { kind: 'cancelled' };
   try {
     const res = await d.api.registerDevice({ deviceId, deviceName: d.deviceName.slice(0, 160) || 'Android', platform: 'ANDROID', pushToken, registrationSeq: seq });
-    return d.isCurrent() ? { kind: 'ok', deviceId, bindingId: res.bindingId } : { kind: 'cancelled' };
+    return d.isCurrent() ? { kind: 'ok', deviceId, bindingId: res.bindingId, pushToken } : { kind: 'cancelled' };
   } catch (error) {
     if (!d.isCurrent()) return { kind: 'cancelled' };
     return (error as { body?: { code?: string } }).body?.code === 'STALE_DEVICE_REGISTRATION' ? { kind: 'stale' } : { kind: 'failed', error };
   }
+}
+
+/**
+ * Token sẽ gửi nếu đăng ký lúc này, không hỏi quyền (M05: kiểm tra lại khi quay lại app).
+ * Khác token đã đăng ký, ví dụ FT vừa bật thông báo trong Cài đặt, thì cần A05 với số mới.
+ */
+export async function currentPushToken(push: { hasPermission(): Promise<boolean>; getToken(): Promise<string | null> }) {
+  return (await push.hasPermission().catch(() => false)) ? await push.getToken().catch(() => null) : null;
 }

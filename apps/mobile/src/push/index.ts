@@ -7,6 +7,8 @@ export type PushPayload = Partial<Record<keyof Extract<PushData, { ticketId: str
 /** Một cổng duy nhất cho thông báo đẩy (M01): app chỉ dùng cổng này, không import Firebase trực tiếp */
 export interface PushAdapter {
   requestPermission(): Promise<boolean>;
+  /** Đã có quyền hiện thông báo chưa, không hỏi người dùng */
+  hasPermission(): Promise<boolean>;
   /** null khi chưa có token; A05 vẫn gửi pushToken null */
   getToken(): Promise<string | null>;
   onTokenChange(cb: (token: string) => void): () => void;
@@ -40,6 +42,7 @@ export function mockPush(url: string) {
 /** MOCK: backend chỉ ghi đích gửi, máy không nhận thật (file 10 mục 3) */
 const mockAdapter = (installId: () => string | null): PushAdapter => ({
   requestPermission: async () => true,
+  hasPermission: async () => true,
   getToken: async () => {
     const id = installId();
     return id ? 'mock-' + id : null;

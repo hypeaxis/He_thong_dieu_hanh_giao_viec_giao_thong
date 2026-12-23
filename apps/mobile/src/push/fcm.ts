@@ -27,6 +27,10 @@ export const fcmAdapter: PushAdapter = {
     const res = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
     return res === PermissionsAndroid.RESULTS.GRANTED;
   },
+  async hasPermission() {
+    if (Platform.OS !== 'android' || Platform.Version < 33) return true;
+    return PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+  },
   // Registration token gửi vào pushToken của A05 (C09); không thay bằng Installation ID
   getToken: () => getToken(messaging),
   onTokenChange: (cb) => onTokenRefresh(messaging, cb),

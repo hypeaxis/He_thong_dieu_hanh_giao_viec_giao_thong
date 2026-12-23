@@ -1,10 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { AppState } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import * as Device from 'expo-device';
 import * as SecureStore from 'expo-secure-store';
 import { createApi, createFixtureTransport, fetchTransport, type Transport, type User } from '@wo/shared';
 import { API_BASE_URL, DATA_MODE } from './config';
-import { createSeqAllocator, registerDevice } from './device';
+import { createSeqAllocator, currentPushToken, registerDevice } from './device';
 import { drafts } from './evidence';
 import { createPushAdapter } from './push';
 
@@ -25,7 +26,8 @@ interface Saved {
   accessToken: string;
   expiresAt: string;
   user: User;
-  binding: { deviceId: string; bindingId: string } | null;
+  /** pushToken: token đã gửi trong A05 thành công gần nhất (bản lưu cũ không có thì coi như khác) */
+  binding: { deviceId: string; bindingId: string; pushToken?: string | null } | null;
 }
 const SESSION_KEY = 'wo.session';
 let saved: Saved | null = null;
@@ -88,7 +90,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setDevice('registering');
     const out = await registerDevice({ api, alloc: seq, push, deviceName, isCurrent: () => gen === my && !!saved }).catch((error) => ({ kind: 'failed' as const, error }));
     if (gen !== my) return;
-    if (out.kind === 'ok') save({ ...saved!, binding: { deviceId: out.deviceId, bindingId: out.bindingId } });
+    if (out.kind === 'ok') save({ ...saved!, binding: { deviceId: out.deviceId, bindingId: out.bindingId, pushToken: out.pushToken } });
     setDevice(out.kind === 'ok' ? 'registered' : out.kind === 'cancelled' ? 'idle' : out.kind);
   }, []);
 
@@ -119,6 +121,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   // Token FCM đổi trong lúc đăng nhập: đăng ký lại với số mới (MOCK không bao giờ đổi)
   useEffect(() => (user ? push.onTokenChange(() => register()) : undefined), [user, register]);
+
+  // Quay lại app: quyền hoặc token khác lần đăng ký trước (vd. vừa bật thông báo trong Cài đặt) thì đăng ký lại.
+  // Chỉ khi đang 'registered': lỗi hoặc stale chờ người dùng bấm thử lại, không tự lặp (M02)
+  useEffect(() => {
+    if (!user || device !== 'registered') return;
+    const sub = AppState.addEventListener('change', async (st) => {
+      if (st !== 'active') return;
+      const my = gen;
+      const now = await currentPushToken(push);
+      if (gen === my && saved?.binding && saved.binding.pushToken !== now) void register();
+    });
+    return () => sub.remove();
+  }, [user, device, register]);
 
   const value = useMemo<SessionValue>(
     () => ({

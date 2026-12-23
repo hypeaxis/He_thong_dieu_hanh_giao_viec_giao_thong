@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { RegisterDeviceRequest } from '@wo/shared';
-import { createSeqAllocator, registerDevice, type KeyValueStore } from './device.ts';
+import { createSeqAllocator, currentPushToken, registerDevice, type KeyValueStore } from './device.ts';
 
 const memStore = (init: Record<string, string> = {}) => {
   const m = new Map(Object.entries(init));
@@ -74,4 +74,13 @@ test('A05: đổi phiên giữa chừng thì không gửi, 409 STALE thì bỏ v
 
   const down = { registerDevice: async () => Promise.reject(new TypeError('Network request failed')) };
   assert.equal((await registerDevice({ api: down, alloc, push: fakePush(), deviceName: 'P', isCurrent: () => true })).kind, 'failed');
+});
+
+test('quay lại app: token hiện tại không hỏi quyền, null khi chưa có quyền; A05 trả token đã gửi', async () => {
+  assert.equal(await currentPushToken({ hasPermission: async () => true, getToken: async () => 'moi' }), 'moi');
+  assert.equal(await currentPushToken({ hasPermission: async () => false, getToken: async () => 'moi' }), null);
+  assert.equal(await currentPushToken({ hasPermission: async () => Promise.reject(new Error('x')), getToken: async () => 'moi' }), null);
+  const api = { registerDevice: async () => ({ bindingId: 'b' }) as never };
+  const out = await registerDevice({ api, alloc: createSeqAllocator(memStore().store, newId), push: fakePush(false), deviceName: 'P', isCurrent: () => true });
+  assert.deepEqual(out.kind === 'ok' && out.pushToken, null);
 });
