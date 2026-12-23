@@ -5,7 +5,7 @@
   "scripts": {
     "web": "npm run dev -w web",
     "mobile": "npm run start -w mobile",
-    "test": "npm test -w @wo/shared"
+    "test": "npm test -w @wo/shared -w web -w mobile"
   },
   "overrides": {
     "react": "19.3.0",

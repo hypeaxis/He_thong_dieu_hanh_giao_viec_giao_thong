@@ -334,3 +334,151 @@ tbody tr:last-child td {
 tbody tr:hover td {
   background: #fffaf3;
 }
+
+/* ---- Bộ lọc danh sách WO ---- */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.filters label {
+  min-width: 160px;
+}
+.filters label.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 48px;
+}
+.filters label.check input {
+  width: 18px;
+  min-height: 0;
+}
+.search {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+/* ---- Link trông như nút chính, đầu trang có hành động ---- */
+a.button {
+  display: inline-flex;
+  align-items: center;
+  font-weight: 500;
+  min-height: 40px;
+  padding: 0 20px;
+  border-radius: var(--radius-xl);
+  background: var(--brand-text);
+  color: #fff;
+}
+a.button:hover {
+  background: var(--brand-text-strong);
+}
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+/* ---- Form ---- */
+.form {
+  display: grid;
+  gap: 16px;
+  max-width: 720px;
+}
+.form .row {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+/* ---- Chi tiết WO: thông tin, bằng chứng bên trái; xử lý, lịch sử bên phải (file 07 mục 1) ---- */
+.detail {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr);
+  align-items: start;
+}
+/* Bảng cảnh báo rộng thì cuộn trong .table-wrap, không đẩy cột */
+.detail .stack {
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (max-width: 1023px) {
+  .detail {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.info {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.info div {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  gap: 12px;
+}
+.info dt {
+  color: var(--text-subtle);
+}
+.info dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.evidence {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  padding: 12px 16px;
+}
+.evidence p {
+  margin: 4px 0;
+  white-space: pre-wrap;
+}
+.thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.thumbs img {
+  width: 120px;
+  height: 120px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+}
+.timeline {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 12px;
+}
+.actions.wrap {
+  flex-wrap: wrap;
+}
+dialog.card {
+  width: min(560px, calc(100vw - 32px));
+  padding: 20px 24px;
+}
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.35);
+}

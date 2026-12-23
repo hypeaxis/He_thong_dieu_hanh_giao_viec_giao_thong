@@ -75,8 +75,9 @@ export function useSession() {
 /**
  * Đọc dữ liệu theo phiên hiện tại. Hủy request cũ khi đổi tham số, đổi người hoặc rời trang,
  * nên kết quả của phiên trước không ghi đè màn hình của phiên sau.
+ * pollMs: hỏi lại định kỳ (danh sách và chi tiết WO dùng 5 giây, file 07 W03).
  */
-export function useApiData<T>(load: (api: Api, signal: AbortSignal) => Promise<T>, deps: unknown[]) {
+export function useApiData<T>(load: (api: Api, signal: AbortSignal) => Promise<T>, deps: unknown[], pollMs?: number) {
   const { user } = useSession();
   // Kết quả gắn với người + tham số đã tải; đổi bộ lọc hay đổi người thì không hiện số liệu cũ.
   // Thử lại (tick) giữ dữ liệu đang có để màn hình không chớp.
@@ -86,11 +87,24 @@ export function useApiData<T>(load: (api: Api, signal: AbortSignal) => Promise<T
   useEffect(() => {
     if (!user) return;
     const ac = new AbortController();
-    load(api, ac.signal).then(
-      (data) => !ac.signal.aborted && setState({ key, data }),
-      (error) => !ac.signal.aborted && setState((s) => ({ key, data: s.key === key ? s.data : undefined, error })),
-    );
-    return () => ac.abort();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Hẹn lần sau chỉ khi lần này xong, nên không chồng request. Tab ẩn thì bỏ lượt, hiện lại thì tải một lần.
+    const reload = () => !document.hidden && setTick((t) => t + 1);
+    const next = () => {
+      if (pollMs && !ac.signal.aborted) timer = setTimeout(reload, pollMs);
+    };
+    load(api, ac.signal)
+      .then(
+        (data) => !ac.signal.aborted && setState({ key, data }),
+        (error) => !ac.signal.aborted && setState((s) => ({ key, data: s.key === key ? s.data : undefined, error })),
+      )
+      .finally(next);
+    if (pollMs) document.addEventListener('visibilitychange', reload);
+    return () => {
+      ac.abort();
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', reload);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, tick]);
   const current = state.key === key ? state : {};

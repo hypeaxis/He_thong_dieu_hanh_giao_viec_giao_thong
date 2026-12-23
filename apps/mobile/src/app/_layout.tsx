@@ -4,7 +4,9 @@ import { SessionProvider, useSession } from '../session';
 import { c } from '../theme';
 
 function Routes() {
-  const { user } = useSession();
+  const { user, ready } = useSession();
+  // Chờ đọc phiên đã lưu, không chớp màn đăng nhập khi mở lại app
+  if (!ready) return null;
   return (
     // Mẫu ePass: đầu trang trắng, tiêu đề ở giữa, nút quay lại màu cam
     <Stack
@@ -16,13 +18,13 @@ function Routes() {
         contentStyle: { backgroundColor: c.bg },
       }}
     >
-      {/* Chưa đăng nhập chỉ vào được màn đăng nhập; có phiên FT thì vào việc */}
-      <Stack.Protected guard={!user}>
-        <Stack.Screen name="index" options={{ title: 'Đăng nhập', headerShown: false }} />
-      </Stack.Protected>
+      {/* Màn đăng nhập không khóa: có phiên thì tự chuyển sang /jobs (xem index.tsx). Khóa nó thì lúc mở lại app với
+          phiên đã lưu, Expo Router hiện /jobs tại chỗ mà không điều hướng thật, useFocusEffect không chạy */}
+      <Stack.Screen name="index" options={{ title: 'Đăng nhập', headerShown: false }} />
       <Stack.Protected guard={!!user}>
         <Stack.Screen name="jobs/index" options={{ title: 'Việc của tôi' }} />
         <Stack.Screen name="jobs/[id]" options={{ title: 'Chi tiết việc' }} />
+        <Stack.Screen name="jobs/[id]/complete" options={{ title: 'Hoàn thành' }} />
       </Stack.Protected>
     </Stack>
   );

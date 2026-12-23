@@ -30,6 +30,23 @@ test('dữ liệu mẫu: đủ 7 trạng thái, D01 khớp, FT chỉ thấy vi�
   await assert.rejects(a.getTicket(other.ticketId), code('NOT_FOUND'));
 });
 
+test('dữ liệu mẫu đủ cho lọc và phân trang: hơn 20 WO, 3 nguồn cảnh báo, FT không hoạt động bị ẩn', async () => {
+  const tr = createFixtureTransport();
+  const cd = await session(tr, 'cd.demo');
+  const all = (await cd.listTickets({ size: 100 })).items;
+  assert.ok(all.length > 20);
+  assert.equal((await cd.listTickets({ page: 1, size: 20 })).items.length, all.length - 20);
+  assert.deepEqual([...new Set(all.map((w) => w.sourceSystem).filter(Boolean))].sort(), ['GNOC', 'NOCPRO', 'QLCTKT']);
+  const sched = all.filter((w) => w.source === 'SCHEDULED');
+  assert.ok(sched.some((w) => w.scheduledAt) && sched.some((w) => !w.scheduledAt)); // lịch tự sinh và Chạy ngay
+  assert.deepEqual((await cd.listUsers()).items.map((u) => u.username), ['ft.a', 'ft.b', 'ft.d']);
+  const admin = await session(tr, 'admin.demo');
+  assert.ok((await admin.listUsers({ role: 'FT' })).items.some((u) => u.username === 'ft.e' && !u.isActive));
+  const d = await session(tr, 'ft.d');
+  assert.ok((await d.listTickets({ size: 100 })).items.every((w) => w.ftName === 'FT D'));
+  await assert.rejects(createApi(tr, () => null).login({ username: 'ft.e', password: FIXTURE_PASSWORD }), code('UNAUTHENTICATED'));
+});
+
 test('kịch bản A của hợp đồng: 12 event, version 12, 3 lượt, 2 lần nộp', async () => {
   const tr = createFixtureTransport();
   const cd = await session(tr, 'cd.demo');

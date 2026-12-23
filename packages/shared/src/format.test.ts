@@ -1,6 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatDue, isOverdue, pushTicketId } from './format.ts';
+import { formatDue, isOverdue, pushTicketId, vnInputToIso, vnInputValue } from './format.ts';
+
+test('ô hạn nhập theo giờ Việt Nam, đổi ra UTC bất kể múi giờ máy', () => {
+  assert.equal(vnInputToIso('2026-12-21T11:00'), '2026-12-21T04:00:00.000Z');
+  assert.equal(vnInputToIso('2026-12-22T03:30'), '2026-12-21T20:30:00.000Z'); // qua ngày
+  assert.equal(vnInputValue(Date.parse('2026-12-21T04:00:00Z')), '2026-12-21T11:00');
+  for (const bad of ['', '2026-12-21', '2026-02-30T10:00', '2026-12-21T25:00', '21/12/2026 11:00']) {
+    assert.equal(vnInputToIso(bad), null, bad);
+  }
+});
 
 test('pushTicketId: chỉ nhận loại có WO và ticketId số dương dạng chuỗi', () => {
   assert.equal(pushTicketId({ type: 'ASSIGNED', ticketId: '101', eventId: '9', woCode: 'WO-000101', priority: 'P1' }), 101);

@@ -1,10 +1,14 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import * as Crypto from 'expo-crypto';
+import * as Device from 'expo-device';
+import * as SecureStore from 'expo-secure-store';
 import { createApi, createFixtureTransport, fetchTransport, type Transport, type User } from '@wo/shared';
 import { API_BASE_URL, DATA_MODE } from './config';
+import { createSeqAllocator, registerDevice } from './device';
+import { drafts } from './evidence';
+import { createPushAdapter } from './push';
 
 // Một app chỉ có một phiên FT, nên token và client nằm ở phạm vi module.
-// shortcut: M01 giữ JWT trong bộ nhớ; M02 chuyển sang expo-secure-store, kiểm hạn khi mở lại app,
-// đăng ký thiết bị A05 kèm registrationSeq và A02 theo bindingId.
 const base: Transport = DATA_MODE === 'HTTP' ? fetchTransport(API_BASE_URL) : createFixtureTransport();
 let token: string | null = null;
 let onExpired = () => {};
@@ -12,16 +16,59 @@ let onExpired = () => {};
 export const api = createApi(async (req) => {
   const res = await base(req);
   // 401 ngoài đăng nhập: bỏ phiên của đúng token đó, màn hình quay về đăng nhập
-  if (res.status === 401 && token && req.headers.Authorization === 'Bearer ' + token) {
-    token = null;
-    onExpired();
-  }
+  if (res.status === 401 && token && req.headers.Authorization === 'Bearer ' + token) onExpired();
   return res;
 }, () => token);
 
+/** Phiên lưu trong kho bảo mật của app (M02). binding: cặp A05 trả về, dùng cho A02 */
+interface Saved {
+  accessToken: string;
+  expiresAt: string;
+  user: User;
+  binding: { deviceId: string; bindingId: string } | null;
+}
+const SESSION_KEY = 'wo.session';
+let saved: Saved | null = null;
+// Tăng mỗi lần đăng nhập, đăng xuất, hết phiên: tác vụ của phiên cũ so số này để bỏ kết quả
+let gen = 0;
+
+const seq = createSeqAllocator({ get: (k) => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v) }, Crypto.randomUUID);
+const push = createPushAdapter(() => seq.deviceId());
+const deviceName = Device.deviceName ?? [Device.manufacturer, Device.modelName].filter(Boolean).join(' ');
+
+function save(s: Saved | null) {
+  saved = s;
+  if (!s) drafts.clear(); // đăng xuất hoặc hết phiên: bỏ nháp hoàn thành (M02 mục 3)
+  token = s?.accessToken ?? null;
+  // Không ghi được kho thì phiên vẫn dùng trong lần chạy này, chỉ không giữ qua khởi động lại
+  (s ? SecureStore.setItemAsync(SESSION_KEY, JSON.stringify(s)) : SecureStore.deleteItemAsync(SESSION_KEY)).catch(() => undefined);
+}
+
+async function restore(): Promise<Saved | null> {
+  try {
+    const s = JSON.parse((await SecureStore.getItemAsync(SESSION_KEY)) ?? 'null') as Saved | null;
+    // Không có API refresh token: còn dưới 1 phút thì coi như hết hạn, đăng nhập lại
+    if (s?.user?.role === 'FT' && typeof s.accessToken === 'string' && Date.parse(s.expiresAt) > Date.now() + 60_000) return s;
+  } catch {
+    // hỏng dữ liệu: đăng nhập lại
+  }
+  await SecureStore.deleteItemAsync(SESSION_KEY).catch(() => undefined);
+  return null;
+}
+
+/** idle: chưa đăng ký; stale: có đăng ký mới hơn trên máy này (409), không tự gửi lại */
+export type DeviceState = 'idle' | 'registering' | 'registered' | 'failed' | 'stale';
+
 interface SessionValue {
   user: User | null;
+  /** Đã đọc xong phiên lưu, tránh chớp màn đăng nhập khi mở lại app */
+  ready: boolean;
   api: typeof api;
+  device: DeviceState;
+  /** Đăng ký lại theo ý người dùng sau khi lỗi (M02: không tự lặp) */
+  retryDevice(): void;
+  /** Báo sau đăng xuất, hiện ở màn đăng nhập */
+  notice: string | null;
   /** Trả user; ADMIN/CD không giữ phiên trên app */
   login(username: string, password: string): Promise<User>;
   logout(): Promise<void>;
@@ -31,29 +78,81 @@ const Ctx = createContext<SessionValue | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  useEffect(() => {
-    onExpired = () => setUser(null);
+  const [ready, setReady] = useState(false);
+  const [device, setDevice] = useState<DeviceState>('idle');
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const register = useCallback(async () => {
+    const my = gen;
+    setDevice('registering');
+    const out = await registerDevice({ api, alloc: seq, push, deviceName, isCurrent: () => gen === my && !!saved }).catch((error) => ({ kind: 'failed' as const, error }));
+    if (gen !== my) return;
+    if (out.kind === 'ok') save({ ...saved!, binding: { deviceId: out.deviceId, bindingId: out.bindingId } });
+    setDevice(out.kind === 'ok' ? 'registered' : out.kind === 'cancelled' ? 'idle' : out.kind);
   }, []);
+
+  useEffect(() => {
+    onExpired = () => {
+      gen++;
+      save(null);
+      setUser(null);
+      setDevice('idle');
+    };
+    let alive = true;
+    restore().then((s) => {
+      if (!alive) return;
+      if (s) {
+        gen++;
+        save(s);
+        setUser(s.user);
+        // Lần trước chưa đăng ký xong thì đăng ký lại; đã có binding thì giữ
+        if (s.binding) setDevice('registered');
+        else register();
+      }
+      setReady(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [register]);
+
+  // Token FCM đổi trong lúc đăng nhập: đăng ký lại với số mới (MOCK không bao giờ đổi)
+  useEffect(() => (user ? push.onTokenChange(() => register()) : undefined), [user, register]);
 
   const value = useMemo<SessionValue>(
     () => ({
       user,
+      ready,
       api,
+      device,
+      notice,
+      retryDevice: () => void register(),
       async login(username, password) {
         const res = await api.login({ username, password });
-        if (res.user.role === 'FT') {
-          token = res.accessToken;
-          setUser(res.user);
-        }
+        if (res.user.role !== 'FT') return res.user;
+        gen++;
+        save({ accessToken: res.accessToken, expiresAt: res.expiresAt, user: res.user, binding: null });
+        setNotice(null);
+        setUser(res.user);
+        void register();
         return res.user;
       },
       async logout() {
-        await api.logout().catch(() => undefined);
-        token = null;
+        const s = saved;
+        if (!s) return;
+        // Bỏ phiên khỏi bộ nhớ ngay (JWT vẫn giữ để gọi A02): bấm đúp không gửi A02 lần hai, đăng ký đang chờ bị bỏ
+        saved = null;
+        gen++;
+        const binding = s.binding;
+        // A02 trước khi bỏ JWT; có binding thì gỡ đúng liên kết, chưa có thì chỉ kết thúc phiên
+        const unbound = binding ? await api.logout(binding).then(() => true, () => false) : (await api.logout().catch(() => undefined), false);
+        save(null);
         setUser(null);
+        setDevice('idle');
+        setNotice(unbound ? null : 'Đã đăng xuất nhưng chưa xác minh gỡ máy khỏi tài khoản (mất mạng hoặc máy chưa đăng ký xong). Nhờ ADMIN kiểm tra thiết bị trước khi dùng chung máy.');
       },
     }),
-    [user],
+    [user, ready, device, notice, register],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -1,7 +1,8 @@
-import { useCallback, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import { ActivityIndicator, AppState, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Link, Stack, useFocusEffect } from 'expo-router';
 import { formatDue, isOverdue, SOURCE_LABEL, STATUS_LABEL, type Status, type Wo } from '@wo/shared';
+import { appendUnique } from '../../jobs';
 import { useSession } from '../../session';
 import { c, radius } from '../../theme';
 
@@ -13,27 +14,63 @@ const TABS: { label: string; status: Status[] }[] = [
   { label: 'Đã đóng', status: ['CLOSED'] },
 ];
 
-// M01: đọc T02 theo tab. Kéo làm mới, tải thêm theo total, ô đếm và nhãn "Bị trả lại" thuộc M02.
+const SIZE = 20;
+// Việc CD trả lại còn đang ở tay FT thì gắn nhãn để FT đọc lý do trước khi làm
+const REWORK_OPEN: readonly Status[] = ['WAITING_FT', 'IN_PROGRESS', 'PAUSED'];
+
+// M02: T02 theo tab, sắp theo server. Kéo làm mới từ trang đầu, cuộn xuống tải thêm theo total.
 export default function MyJobsScreen() {
-  const { api, user, logout } = useSession();
+  const { api, user, logout, device, retryDevice } = useSession();
   const [tab, setTab] = useState(0);
   const [items, setItems] = useState<Wo[]>();
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(0);
   const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(false);
+  const [more, setMore] = useState(false);
+  // Một request tại một thời điểm: kéo làm mới, đổi tab hay quay lại app đều hủy request cũ, không ghi nhầm tab
+  const inflight = useRef<AbortController | null>(null);
 
-  const load = useCallback(() => {
-    const ac = new AbortController();
-    setLoading(true);
-    setError(undefined);
-    api
-      .listTickets({ status: TABS[tab].status, size: 50 }, { signal: ac.signal })
-      .then((p) => !ac.signal.aborted && setItems(p.items))
-      .catch(() => !ac.signal.aborted && setError('Không tải được danh sách. Kéo xuống để thử lại.'))
-      .finally(() => !ac.signal.aborted && setLoading(false));
-    return () => ac.abort();
-  }, [api, tab]);
-  // Đọc lại mỗi khi quay về màn này hoặc đổi tab; bỏ kết quả cũ
-  useFocusEffect(load);
+  const fetchPage = useCallback(
+    (p: number) => {
+      inflight.current?.abort();
+      const ac = (inflight.current = new AbortController());
+      setLoading(p === 0);
+      setMore(p > 0);
+      setError(undefined);
+      api
+        .listTickets({ status: TABS[tab].status, page: p, size: SIZE }, { signal: ac.signal })
+        .then((res) => {
+          if (ac.signal.aborted) return;
+          setItems((prev) => (p === 0 ? res.items : appendUnique(prev ?? [], res.items)));
+          setTotal(res.total);
+          setPage(p);
+        })
+        .catch(() => !ac.signal.aborted && setError('Không tải được danh sách. Kéo xuống để thử lại.'))
+        .finally(() => {
+          if (ac.signal.aborted) return;
+          setLoading(false);
+          setMore(false);
+        });
+      return () => ac.abort();
+    },
+    [api, tab],
+  );
+  const load = useCallback(() => fetchPage(0), [fetchPage]);
+  // Đọc lại khi quay về màn này, đổi tab hoặc đưa app từ nền lên (M02 bước 4)
+  useFocusEffect(
+    useCallback(() => {
+      const stop = load();
+      const sub = AppState.addEventListener('change', (st) => st === 'active' && load());
+      return () => {
+        stop();
+        sub.remove();
+      };
+    }, [load]),
+  );
+  const loadMore = () => {
+    if (!loading && !more && !error && items && items.length < total) fetchPage(page + 1);
+  };
 
   return (
     <View style={s.page}>
@@ -47,10 +84,21 @@ export default function MyJobsScreen() {
         }}
       />
       <Text style={s.hello}>Xin chào, {user?.fullName}</Text>
+      {/* Đăng ký máy lỗi không chặn việc; chỉ đăng ký lại khi người dùng bấm (M02, không tự lặp) */}
+      {(device === 'failed' || device === 'stale') && (
+        <View style={s.warn} accessibilityRole="alert">
+          <Text style={s.warnText}>
+            {device === 'stale' ? 'Máy này vừa có yêu cầu đăng ký mới hơn.' : 'Chưa đăng ký được máy để nhận thông báo.'} Bạn vẫn xem và xử lý việc bình thường.
+          </Text>
+          <Pressable onPress={retryDevice} accessibilityRole="button" hitSlop={8}>
+            <Text style={s.link}>Đăng ký lại</Text>
+          </Pressable>
+        </View>
+      )}
       {/* Mẫu ePass: dãy chip lọc ngang, chip đang chọn tô màu */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.chipsBar} contentContainerStyle={s.chips} accessibilityRole="tablist">
         {TABS.map((t, i) => (
-          <Pressable key={t.label} onPress={() => (setItems(undefined), setTab(i))} style={[s.chip, i === tab && s.chipOn]} accessibilityRole="tab" accessibilityState={{ selected: i === tab }}>
+          <Pressable key={t.label} onPress={() => i !== tab && (setItems(undefined), setTab(i))} style={[s.chip, i === tab && s.chipOn]} accessibilityRole="tab" accessibilityState={{ selected: i === tab }}>
             <Text style={[s.chipText, i === tab && s.chipTextOn]}>{t.label}</Text>
           </Pressable>
         ))}
@@ -60,6 +108,10 @@ export default function MyJobsScreen() {
         data={items ?? []}
         keyExtractor={(w) => String(w.ticketId)}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void load()} colors={[c.brandText]} />}
+        onEndReached={loadMore}
+        onEndReachedThreshold={0.5}
+        ListHeaderComponent={items && items.length > 0 ? <Text style={s.count}>{items.length}/{total} việc</Text> : undefined}
+        ListFooterComponent={more ? <ActivityIndicator color={c.brandText} /> : undefined}
         ListEmptyComponent={items && !loading ? <Text style={s.empty}>Không có việc.</Text> : undefined}
         contentContainerStyle={s.list}
         renderItem={({ item: w }) => (
@@ -76,6 +128,7 @@ export default function MyJobsScreen() {
                   </Text>
                 </View>
               </View>
+              {!!w.lastReworkReason && REWORK_OPEN.includes(w.status) && <Text style={s.rework} numberOfLines={2}>Bị trả lại: {w.lastReworkReason}</Text>}
               <Text style={s.title}>{w.title}</Text>
               <View style={s.row}>
                 <Text style={s.muted} numberOfLines={1}>{w.targetObject ?? ''}</Text>
@@ -105,6 +158,8 @@ function Box({ label, value }: { label: string; value: string }) {
 }
 
 const s = StyleSheet.create({
+  warn: { marginHorizontal: 16, marginTop: 8, padding: 12, gap: 8, borderRadius: radius.md, backgroundColor: c.brandSoft },
+  warnText: { color: c.text },
   page: { flex: 1, backgroundColor: c.bg },
   hello: { paddingHorizontal: 16, paddingTop: 12, color: c.textSubtle },
   chipsBar: { flexGrow: 0 },
@@ -130,6 +185,8 @@ const s = StyleSheet.create({
   boxLabel: { fontSize: 12, color: c.brandText },
   boxValue: { fontSize: 13, fontWeight: '600', color: c.text, textAlign: 'center' },
   empty: { textAlign: 'center', color: c.textSubtle, marginTop: 32 },
+  count: { color: c.textSubtle },
+  rework: { alignSelf: 'flex-start', backgroundColor: c.dangerSoft, color: c.danger, fontWeight: '600', borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 2, overflow: 'hidden' },
   error: { color: c.danger, paddingHorizontal: 16 },
   link: { color: c.brandText, fontWeight: '500' },
 });

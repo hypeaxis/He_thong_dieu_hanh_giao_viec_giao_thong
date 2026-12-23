@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Be_Vietnam_Pro } from "next/font/google";
+import { Suspense } from "react";
 import "./globals.css";
 import { SessionProvider } from "@/lib/session";
 
@@ -19,7 +20,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="vi" className={sans.variable}>
       <body>
-        <SessionProvider>{children}</SessionProvider>
+        <SessionProvider>
+          {/* Route động (/tickets/[id]) chưa biết URL lúc build: khung điều hướng đọc usePathname nên phải nằm trong Suspense */}
+          <Suspense>{children}</Suspense>
+        </SessionProvider>
       </body>
     </html>
   );

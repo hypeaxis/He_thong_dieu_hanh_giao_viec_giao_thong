@@ -13,7 +13,7 @@ Web quản trị (Next.js) và app FT (Expo, React Native) cho demo giao việc 
 npm install        # chạy ở thư mục gốc
 npm run web        # http://localhost:3000
 npm run mobile     # Metro cho dev build
-npm test           # test gói dùng chung: client, bảng chuyển trạng thái, dữ liệu mẫu
+npm test           # test gói dùng chung, web và app (node --test)
 ```
 
 Thêm thư viện cho app: `cd apps/mobile && npx expo install <gói>`. React được ghim 19.3.0 bằng `overrides` ở `package.json` gốc vì React Native 0.88 cần đúng bản đó; web dùng chung bản này.
@@ -29,7 +29,7 @@ Không có backend giả riêng. Client trong `packages/shared` nhận một tra
 | `EXPO_PUBLIC_API_BASE_URL` | IP LAN của máy chạy backend, ví dụ `http://192.168.1.20:8080` |
 | `EXPO_PUBLIC_PUSH_PROVIDER` | `MOCK` (mặc định) hoặc `FCM`; đổi giá trị phải build lại bản native |
 
-Tài khoản mẫu ở chế độ FIXTURE: `admin.demo`, `cd.demo` (web), `ft.a`, `ft.b` (app), mật khẩu `fixture-pass-1`. Dữ liệu mẫu chỉ sống trong bộ nhớ: tải lại trang web hay mở lại app là về trạng thái đầu. Kết quả chạy FIXTURE không tính là đã ghép với backend.
+Tài khoản mẫu ở chế độ FIXTURE: `admin.demo`, `cd.demo` (web), `ft.a`, `ft.b`, `ft.d` (app), mật khẩu `fixture-pass-1`. Dữ liệu mẫu chỉ sống trong bộ nhớ: tải lại trang web hay mở lại app là về trạng thái đầu. Kết quả chạy FIXTURE không tính là đã ghép với backend.
 
 Web giữ JWT trong bộ nhớ của tab (W01, file 07): tải lại trang thì đăng nhập lại.
 
@@ -37,10 +37,12 @@ Web giữ JWT trong bộ nhớ của tab (W01, file 07): tải lại trang thì 
 
 Đã thử trên Windows với JDK 25, Gradle 9.4.1 và máy ảo Android 16 (bản MOCK, chế độ FIXTURE).
 
-1. Trong `apps/mobile`: `npx expo prebuild --platform android` (thư mục `android/` sinh ra, không commit).
+1. Trong `apps/mobile`: `npx expo prebuild --platform android` (thư mục `android/` sinh ra, không commit). Prebuild xóa `android/local.properties`; tạo lại file với `sdk.dir=C:/Users/<tên>/AppData/Local/Android/Sdk` (và `cmake.dir=...cmake/3.31.6` nếu gặp lỗi 260 ký tự).
 2. Windows cần CMake 3.31.6 trong Android SDK (`sdkmanager "cmake;3.31.6"`): ninja của CMake 3.22.1 mặc định không đọc được đường dẫn dài hơn 260 ký tự, build hỏng ở `buildCMakeDebug`.
 3. `cd android` rồi `.\gradlew assembleDebug -Pandroid.cmakeVersion=3.31.6` (thêm `-PreactNativeArchitectures=x86_64` khi chỉ cần chạy máy ảo cho nhanh). Lần đầu mất khoảng 30 phút vì tải NDK, SDK và thư viện.
 4. `adb install -r app\build\outputs\apk\debug\app-debug.apk`, chạy Metro bằng `npx expo start --dev-client`, máy ảo dùng `adb reverse tcp:8081 tcp:8081`.
+
+Chỉ cần build lại APK khi đổi gói có mã native hoặc plugin trong `app.json`, ví dụ ngày 2 thêm `expo-crypto`, `expo-device`, `expo-image-picker`, `expo-image-manipulator`. Đổi code JS thì Metro tự nạp, không cần build.
 
 Bản MOCK không gắn mã native Firebase: `app.config.js` bỏ plugin, `react-native.config.js` bỏ autolinking.
 

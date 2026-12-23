@@ -59,6 +59,9 @@ export function createFixtureTransport(): Transport {
     { id: 20, username: 'cd.demo', fullName: 'Điều phối', phone: '0900000020', role: 'CD', isActive: true, password: FIXTURE_PASSWORD },
     { id: 31, username: 'ft.a', fullName: 'FT A', phone: '0900000031', role: 'FT', isActive: true, password: FIXTURE_PASSWORD },
     { id: 32, username: 'ft.b', fullName: 'FT B', phone: '0900000032', role: 'FT', isActive: true, password: FIXTURE_PASSWORD },
+    // ft.c để dành cho kịch bản E04 (ADMIN tạo FT C); E không hoạt động để thử ô chọn chỉ liệt kê FT hoạt động
+    { id: 34, username: 'ft.d', fullName: 'FT D', phone: '0900000034', role: 'FT', isActive: true, password: FIXTURE_PASSWORD },
+    { id: 35, username: 'ft.e', fullName: 'FT E', phone: '0900000035', role: 'FT', isActive: false, password: FIXTURE_PASSWORD },
   ];
   const devices: (Device & { bindingId: string; seq: number; pushToken: string | null })[] = [];
   const tickets = new Map<number, Rec>();
@@ -194,6 +197,69 @@ export function createFixtureTransport(): Transport {
     apply(manual('Kiểm tra cảnh báo giả', 'P4', 60), 'reject', cd, { reason: 'Trùng việc đã xử lý' }); // REJECTED_BY_CD
     const r108 = create({ source: 'SCHEDULED', scheduleId: 7, scheduledAt: iso(-5), title: 'Kiểm tra nguồn BTS', priority: 'P3', dueAt: iso(55) }, 'SYSTEM');
     apply(r108, 'assign', 'SYSTEM', { ftUserId: b.id });
+
+    // ---- WO 109–132: đủ nhiều để thử lọc, sắp xếp và phân trang (hơn 20 dòng) ----
+    // Giữ 101–108 như trên vì test và ví dụ hợp đồng dựa vào chúng.
+    // kind: hệ thống nguồn của cảnh báo, MANUAL, SCHEDULED (lịch tự sinh) hoặc RUN_NOW (Chạy ngay, scheduledAt null).
+    // due: phút tính từ bây giờ (âm là quá hạn); cảnh báo chưa giao thì không có hạn. ago: tạo cách đây bao nhiêu phút.
+    const d = user(34)!;
+    type Seed = [title: string, kind: string, priority: Priority, due: number | null, ft: User | null, to: Status, ago: number, target: string];
+    const more: Seed[] = [
+      ['Mất nguồn AC trạm', 'GNOC', 'P1', null, null, 'WAITING_CD', 5, 'BTS_HN_05'],
+      ['Nhiệt độ phòng máy cao', 'NOCPRO', 'P2', null, null, 'WAITING_CD', 12, 'BTS_HN_06'],
+      ['Mất kết nối OLT', 'QLCTKT', 'P3', null, null, 'WAITING_CD', 20, 'OLT_HD_01'],
+      ['Mất đồng bộ GPS', 'NOCPRO', 'P2', null, null, 'WAITING_CD', 8, 'BTS_HN_20'],
+      ['Suy giảm tín hiệu viba', 'GNOC', 'P2', 90, a, 'WAITING_FT', 35, 'MW_HN_02'],
+      ['Cửa tủ mở bất thường', 'NOCPRO', 'P4', 240, d, 'WAITING_FT', 50, 'BTS_HN_07'],
+      ['Bảo dưỡng máy nổ', 'MANUAL', 'P3', 600, b, 'WAITING_FT', 70, 'BTS_HN_08'],
+      ['Kiểm tra máy phát điện', 'SCHEDULED', 'P3', 60, a, 'WAITING_FT', 15, 'BTS_HN_21'],
+      ['Sửa đèn báo không sáng', 'MANUAL', 'P3', -15, a, 'WAITING_FT', 240, 'BTS_HN_22'],
+      ['Thay ắc quy trạm lẻ', 'MANUAL', 'P1', 180, b, 'WAITING_FT', 25, 'BTS_HN_23'],
+      ['Thay quạt tủ nguồn', 'MANUAL', 'P2', -30, d, 'IN_PROGRESS', 180, 'BTS_HN_09'],
+      ['Kiểm tra tiếp địa', 'MANUAL', 'P3', 120, a, 'IN_PROGRESS', 95, 'BTS_HN_10'],
+      ['Xử lý cảnh báo ắc quy yếu', 'GNOC', 'P1', 45, b, 'IN_PROGRESS', 40, 'BTS_HN_11'],
+      ['Đo công suất phát', 'SCHEDULED', 'P3', 10, a, 'IN_PROGRESS', 110, 'BTS_HN_12'],
+      ['Kiểm tra rò rỉ dầu máy nổ', 'QLCTKT', 'P3', 500, d, 'IN_PROGRESS', 130, 'BTS_HN_24'],
+      ['Thay cầu chì DC', 'MANUAL', 'P2', -90, b, 'PAUSED', 240, 'BTS_HN_13'],
+      ['Kiểm tra điều hòa', 'RUN_NOW', 'P4', 60, d, 'PAUSED', 75, 'BTS_HN_14'],
+      // Lượt nộp của FT D (P2) đứng trước 105 của FT A khi sắp theo ưu tiên; không cho FT B nộp ở đây (test T03)
+      ['Lắp lại anten bị lệch', 'NOCPRO', 'P2', 200, d, 'PENDING_APPROVAL', 300, 'BTS_HN_15'],
+      ['Vệ sinh lọc gió điều hòa', 'MANUAL', 'P4', 400, a, 'PENDING_APPROVAL', 320, 'BTS_HN_16'],
+      ['Khắc phục mất luồng E1', 'QLCTKT', 'P1', 30, a, 'CLOSED', 600, 'TD_HN_03'],
+      ['Kiểm tra định kỳ trạm', 'SCHEDULED', 'P3', 60, b, 'CLOSED', 900, 'BTS_HN_17'],
+      ['Thay module nguồn', 'MANUAL', 'P2', 300, d, 'CLOSED', 1200, 'BTS_HN_18'],
+      ['Cảnh báo trùng nguồn', 'GNOC', 'P4', null, null, 'REJECTED_BY_CD', 400, 'BTS_HN_19'],
+      ['Yêu cầu khảo sát vị trí mới', 'MANUAL', 'P4', 1440, null, 'REJECTED_BY_CD', 1500, 'KS_HN_01'],
+    ];
+    const severityOf = (p: Priority) => (Object.keys(SEVERITY_PRIORITY) as AlarmRequest['severity'][]).find((s) => SEVERITY_PRIORITY[s] === p)!;
+    more.forEach(([title, kind, priority, due, ft, to, ago, targetObject], i) => {
+      const createdAt = iso(-ago);
+      let r: Rec;
+      if (kind === 'MANUAL') {
+        r = create({ source: 'MANUAL', title, priority, targetObject, dueAt: iso(due!), createdAt }, cd);
+      } else if (kind === 'SCHEDULED' || kind === 'RUN_NOW') {
+        r = create({ source: 'SCHEDULED', scheduleId: 7, scheduledAt: kind === 'SCHEDULED' ? createdAt : null, title, priority, targetObject, dueAt: iso(due!), createdAt }, 'SYSTEM');
+        apply(r, 'assign', 'SYSTEM', { ftUserId: ft!.id });
+      } else {
+        const tk = `TK${200 + i}`;
+        const req: AlarmRequest = { sourceSystem: kind, externalTicketId: tk, externalAlarmId: tk + '-A1', alarmCode: 'ALARM_' + (i + 1), targetObject, severity: severityOf(priority), title };
+        r = create({ source: 'ALARM', sourceSystem: kind, externalTicketId: tk, title, targetObject, priority, createdAt }, 'SOURCE');
+        addAlarm(r, req);
+        sourceKeys.set(kind + '|' + tk, r.wo.ticketId);
+      }
+      // Sự kiện tạo và alarm khớp giờ tạo đã lùi; các bước sau vẫn ghi giờ hiện tại
+      r.events[0].createdAt = createdAt;
+      for (const a of r.alarms) a.receivedAt = createdAt;
+      if (to === 'WAITING_CD') return;
+      if (to === 'REJECTED_BY_CD') return apply(r, 'reject', cd, { reason: 'Không thuộc phạm vi xử lý' });
+      if (r.wo.status === 'WAITING_CD') apply(r, 'assign', cd, { ftUserId: ft!.id, dueAt: r.wo.dueAt ? undefined : iso(due!) });
+      if (to === 'WAITING_FT') return;
+      apply(r, 'accept', ft!);
+      if (to === 'PAUSED') return apply(r, 'pause', ft!, { reason: 'Chờ vật tư' });
+      if (to === 'IN_PROGRESS') return;
+      apply(r, 'complete', ft!, { description: 'Đã xử lý xong, thiết bị hoạt động bình thường' });
+      if (to === 'CLOSED') apply(r, 'approve_ok', cd);
+    });
   }
 
   // ---- Lỗi theo mục 7 hợp đồng ----

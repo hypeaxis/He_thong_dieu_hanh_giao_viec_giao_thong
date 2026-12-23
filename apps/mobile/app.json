@@ -30,7 +30,15 @@
       "@react-native-firebase/app",
       "@react-native-firebase/messaging",
       "expo-router",
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Cho phép chụp ảnh bằng chứng khi hoàn thành việc.",
+          "photosPermission": "Cho phép chọn ảnh bằng chứng từ thư viện.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "scheme": "wodemo"
   }

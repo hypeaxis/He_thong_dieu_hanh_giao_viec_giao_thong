@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { router } from 'expo-router';
+import { Redirect } from 'expo-router';
 import { ApiError, FIXTURE_PASSWORD } from '@wo/shared';
 import { DATA_MODE } from '../config';
 import { useSession } from '../session';
 import { c, radius } from '../theme';
 
 export default function LoginScreen() {
-  const { login } = useSession();
+  const { login, notice, user } = useSession();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string>();
@@ -18,14 +18,17 @@ export default function LoginScreen() {
     setError(undefined);
     try {
       const u = await login(username.trim(), password);
+      // FT: phiên đổi thì <Redirect> bên dưới đưa sang /jobs
       if (u.role !== 'FT') setError('App chỉ dành cho FT. ADMIN và CD dùng web quản trị.');
-      else router.replace('/jobs');
     } catch (e) {
       setError(e instanceof ApiError && e.status === 401 ? 'Sai tài khoản hoặc mật khẩu.' : 'Không kết nối được máy chủ. Thử lại.');
     } finally {
       setBusy(false);
     }
   }
+
+  // Đã có phiên FT (đăng nhập xong hoặc khôi phục khi mở lại app) thì vào danh sách việc
+  if (user) return <Redirect href="/jobs" />;
 
   const disabled = busy || !username || !password;
   // Mẫu ePass: nền dải cam phủ màn hình, thẻ trắng bo 24 ở giữa
@@ -40,10 +43,11 @@ export default function LoginScreen() {
           <Text style={s.label}>Mật khẩu</Text>
           <TextInput style={s.input} secureTextEntry value={password} onChangeText={setPassword} onSubmitEditing={submit} accessibilityLabel="Mật khẩu" />
           {error && <Text style={s.error} accessibilityRole="alert">{error}</Text>}
+          {notice && !error && <Text style={s.error} accessibilityRole="alert">{notice}</Text>}
           <Pressable style={({ pressed }) => [s.button, pressed && s.pressed, disabled && s.disabled]} disabled={disabled} onPress={submit} accessibilityRole="button" accessibilityState={{ disabled, busy }}>
             {busy ? <ActivityIndicator color="#fff" /> : <Text style={[s.buttonText, disabled && s.disabledText]}>Đăng nhập</Text>}
           </Pressable>
-          {DATA_MODE === 'FIXTURE' && <Text style={s.muted}>Dữ liệu mẫu: ft.a hoặc ft.b, mật khẩu {FIXTURE_PASSWORD}.</Text>}
+          {DATA_MODE === 'FIXTURE' && <Text style={s.muted}>Dữ liệu mẫu: ft.a, ft.b hoặc ft.d, mật khẩu {FIXTURE_PASSWORD}.</Text>}
         </View>
       </ScrollView>
     </View>

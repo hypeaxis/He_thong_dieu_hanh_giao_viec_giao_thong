@@ -15,6 +15,16 @@ export const formatTime = (iso: string | null) => (iso ? VN.format(new Date(iso)
 /** WO chưa có hạn hiện "Chưa có hạn" */
 export const formatDue = (dueAt: string | null) => (dueAt ? VN.format(new Date(dueAt)) : 'Chưa có hạn');
 
+/** Giờ Việt Nam ở dạng ô datetime-local "YYYY-MM-DDTHH:mm" (dùng làm min của ô hạn); Việt Nam không đổi giờ mùa hè nên +7 cố định */
+export const vnInputValue = (ms = Date.now()) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 16);
+
+/** Ô datetime-local nhập theo giờ Việt Nam → ISO UTC, không theo múi giờ của máy (file 07 W02). Sai định dạng hoặc ngày không có thật trả null */
+export function vnInputToIso(v: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v)) return null;
+  const t = Date.parse(v + ':00+07:00');
+  return Number.isNaN(t) || vnInputValue(t) !== v ? null : new Date(t).toISOString();
+}
+
 /** Quá hạn: có hạn, chưa kết thúc, hạn trước giờ hiện tại (cùng tiêu chí D01/T02) */
 export const isOverdue = (w: { dueAt: string | null; status: string }, now = Date.now()) =>
   !!w.dueAt && w.status !== 'CLOSED' && w.status !== 'REJECTED_BY_CD' && Date.parse(w.dueAt) < now;

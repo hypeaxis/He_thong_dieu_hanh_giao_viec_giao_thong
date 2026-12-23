@@ -2,6 +2,7 @@
   "version": "0.0.1",
   "configurations": [
     { "name": "web", "runtimeExecutable": "npm", "runtimeArgs": ["run", "web"], "port": 3000 },
-    { "name": "web-prod", "runtimeExecutable": "npm", "runtimeArgs": ["run", "start", "-w", "web", "--", "-p", "3001"], "port": 3001 }
+    { "name": "web-prod", "runtimeExecutable": "npm", "runtimeArgs": ["run", "start", "-w", "web", "--", "-p", "3001"], "port": 3001 },
+    { "name": "metro", "runtimeExecutable": "npm", "runtimeArgs": ["run", "start", "-w", "mobile", "--", "--dev-client", "--port", "8081"], "port": 8081 }
   ]
 }
