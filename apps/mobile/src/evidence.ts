@@ -1,12 +1,79 @@
-import type { WoDetail } from '@wo/shared';
+import type { UploadBatch, UploadFile, UploadSlot, WoDetail } from '@wo/shared';
 
 // Không import Expo để node chạy được test.
 
-/** Nháp mô tả hoàn thành theo FT + việc + lượt, chỉ sống trong phiên (M04); xóa khi đăng xuất hoặc hết phiên */
-export const drafts = new Map<string, string>();
+/** Ảnh bằng chứng đã chuẩn bị (JPEG, đã thu nhỏ). objectKey chỉ có sau khi PUT 2xx */
+export interface Photo {
+  id: string;
+  uri: string;
+  contentType: UploadFile['contentType'];
+  sizeBytes: number;
+  width: number;
+  height: number;
+  status: 'ready' | 'uploading' | 'done' | 'error';
+  objectKey?: string;
+  error?: string;
+}
+
+/** Nháp hoàn thành theo FT + việc + lượt, chỉ sống trong phiên (M04); xóa khi đăng xuất hoặc hết phiên */
+export const drafts = new Map<string, { text: string; photos: Photo[] }>();
 export const draftKey = (userId: number, ticketId: number, assignmentNo: number) => `${userId}:${ticketId}:${assignmentNo}`;
 
 export const MAX_DESCRIPTION = 2000;
+// Giới hạn ảnh của hợp đồng (04 mục 4, C08)
+export const MAX_IMAGES = 5;
+export const MAX_IMAGE_BYTES = 5_242_880;
+export const MAX_PIXELS = 20_000_000;
+
+/** Thu nhỏ giữ tỷ lệ để rộng × cao ≤ 20 triệu pixel; ảnh đã nhỏ hơn giữ nguyên */
+export function fitPixels(width: number, height: number): { width: number; height: number } {
+  if (width * height <= MAX_PIXELS) return { width, height };
+  const k = Math.sqrt(MAX_PIXELS / (width * height));
+  return { width: Math.floor(width * k), height: Math.floor(height * k) };
+}
+
+/** Lỗi của một ảnh trước khi xin link (M04 bước 2); null là hợp lệ */
+export function photoProblem(p: Pick<Photo, 'sizeBytes' | 'width' | 'height'>): string | null {
+  if (!(p.sizeBytes >= 1 && p.sizeBytes <= MAX_IMAGE_BYTES)) return 'Ảnh quá 5 MB sau khi nén, chọn ảnh khác.';
+  if (p.width * p.height > MAX_PIXELS) return 'Ảnh quá 20 triệu điểm ảnh.';
+  return null;
+}
+
+/**
+ * Tải các ảnh chưa xong (M04 bước 3–4): một lần T09 cho tất cả, rồi PUT tuần tự.
+ * Ảnh lỗi giữ lại với trạng thái error để người dùng thử lại hoặc tự bỏ; không tự bỏ ảnh.
+ * Lỗi của T09 (409, 422, mất mạng) ném ra cho màn hình xử lý.
+ */
+export async function uploadPending(d: {
+  photos: Photo[];
+  issue: (files: UploadFile[]) => Promise<UploadBatch>;
+  put: (slot: UploadSlot, photo: Photo) => Promise<void>;
+  onChange: (photos: Photo[]) => void;
+}): Promise<{ photos: Photo[]; ok: boolean }> {
+  const out = d.photos.map((p) => ({ ...p }));
+  const pending = out.filter((p) => p.status !== 'done');
+  if (pending.length === 0) return { photos: out, ok: true };
+  const { uploads } = await d.issue(pending.map((p) => ({ contentType: p.contentType, sizeBytes: p.sizeBytes })));
+  // Ghép uploads[i] với file[i]; lệch số là sai hợp đồng, không PUT gì
+  if (uploads.length !== pending.length) throw new Error('Máy chủ trả số link không khớp số ảnh.');
+  let ok = true;
+  for (const [i, p] of pending.entries()) {
+    Object.assign(p, { status: 'uploading', error: undefined });
+    d.onChange(out.map((x) => ({ ...x })));
+    try {
+      await d.put(uploads[i], p);
+      Object.assign(p, { status: 'done', objectKey: uploads[i].objectKey });
+    } catch {
+      ok = false;
+      Object.assign(p, { status: 'error', objectKey: undefined, error: 'Chưa tải lên được.' });
+    }
+    d.onChange(out.map((x) => ({ ...x })));
+  }
+  return { photos: out, ok };
+}
+
+/** Bỏ khóa đã tải để lần gửi sau xin link mới (version đổi hoặc server từ chối ảnh) */
+export const resetUploads = (photos: Photo[]): Photo[] => photos.map((p) => ({ ...p, status: 'ready', objectKey: undefined, error: undefined }));
 
 /**
  * Sau khi T10 lỗi (409 hoặc mất phản hồi), đọc lại T03 rồi quyết định, không tự gửi lại (M04):

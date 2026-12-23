@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { judgeAfterError } from './evidence.ts';
+import { fitPixels, judgeAfterError, MAX_PIXELS, photoProblem, resetUploads, uploadPending, type Photo } from './evidence.ts';
 
 const sent = { assignmentNo: 2, version: 7 };
 const ev = (assignmentNo: number) => ({ assignmentNo }) as never;
@@ -20,4 +20,43 @@ test('T10 lỗi: đọc lại T03 rồi quyết định, không tự gửi lại
   assert.equal(judgeAfterError(sent, wo('IN_PROGRESS', 2, 7, [1])), 'retry');
   // cảnh báo mới làm tăng version: hỏi lại người dùng
   assert.equal(judgeAfterError(sent, wo('IN_PROGRESS', 2, 8, [1])), 'changed');
+});
+
+test('thu nhỏ giữ tỷ lệ về ≤ 20 triệu pixel, ảnh nhỏ giữ nguyên', () => {
+  assert.deepEqual(fitPixels(4000, 3000), { width: 4000, height: 3000 });
+  const r = fitPixels(6000, 4000);
+  assert.ok(r.width * r.height <= MAX_PIXELS);
+  assert.ok(Math.abs(r.width / r.height - 1.5) < 0.001);
+  assert.equal(photoProblem({ sizeBytes: 5_242_881, width: 10, height: 10 }) !== null, true);
+  assert.equal(photoProblem({ sizeBytes: 0, width: 10, height: 10 }) !== null, true);
+  assert.equal(photoProblem({ sizeBytes: 100, width: 6000, height: 4000 }) !== null, true);
+  assert.equal(photoProblem({ sizeBytes: 100, width: 4800, height: 3200 }), null);
+});
+
+const photo = (id: string, status: Photo['status'] = 'ready', objectKey?: string): Photo =>
+  ({ id, uri: 'file:///' + id, contentType: 'image/jpeg', sizeBytes: 10, width: 1, height: 1, status, objectKey });
+const slot = (k: string) => ({ objectKey: k, putUrl: 'http://x/' + k, headers: {}, expiresAt: '' });
+
+test('tải ảnh: chỉ xin link cho ảnh chưa xong, ảnh lỗi giữ lại, không tự bỏ', async () => {
+  const asked: number[] = [];
+  const r = await uploadPending({
+    photos: [photo('a', 'done', 'k0'), photo('b'), photo('c', 'error')],
+    issue: async (files) => (asked.push(files.length), { uploads: [slot('kb'), slot('kc')] }),
+    put: async (_s, p) => {
+      if (p.id === 'c') throw new Error('403');
+    },
+    onChange: () => {},
+  });
+  assert.deepEqual(asked, [2]);
+  assert.equal(r.ok, false);
+  assert.deepEqual(r.photos.map((p) => [p.id, p.status, p.objectKey]), [['a', 'done', 'k0'], ['b', 'done', 'kb'], ['c', 'error', undefined]]);
+  assert.deepEqual(resetUploads(r.photos).map((p) => [p.status, p.objectKey]), [['ready', undefined], ['ready', undefined], ['ready', undefined]]);
+});
+
+test('tải ảnh: số link lệch số ảnh thì dừng, không PUT', async () => {
+  let puts = 0;
+  await assert.rejects(
+    uploadPending({ photos: [photo('a'), photo('b')], issue: async () => ({ uploads: [slot('k')] }), put: async () => void puts++, onChange: () => {} }),
+  );
+  assert.equal(puts, 0);
 });

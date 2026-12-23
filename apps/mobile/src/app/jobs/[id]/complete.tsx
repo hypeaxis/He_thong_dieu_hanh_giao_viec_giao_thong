@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ApiError, type WoDetail } from '@wo/shared';
-import { draftKey, drafts, judgeAfterError, MAX_DESCRIPTION } from '../../../evidence';
+import { draftKey, drafts, judgeAfterError, MAX_DESCRIPTION, MAX_IMAGES, photoProblem, resetUploads, uploadPending, type Photo } from '../../../evidence';
+import { pickPhotos, putPhoto } from '../../../photos';
 import { useSession } from '../../../session';
 import { c, radius } from '../../../theme';
 
-// M04 bản chỉ mô tả: T10 với imageKeys rỗng. Chụp/chọn ảnh (T09 + PUT) làm sau.
+const STATUS_TEXT: Record<Photo['status'], string> = { ready: 'Chờ tải', uploading: 'Đang tải…', done: 'Đã tải', error: 'Lỗi' };
+
+// M04: mô tả hoặc ảnh. Ảnh: T09 xin link → PUT từng ảnh → T10 với khóa đã PUT xong.
 export default function CompleteScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { api, user } = useSession();
@@ -15,8 +18,11 @@ export default function CompleteScreen() {
   const [wo, setWo] = useState<WoDetail>();
   const [error, setError] = useState<string>();
   const [text, setText] = useState('');
+  const [photos, setPhotos] = useState<Photo[]>([]);
   const [busy, setBusy] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [msg, setMsg] = useState<string>();
+  const [photoMsg, setPhotoMsg] = useState<string>();
 
   const key = wo && user ? draftKey(user.id, wo.ticketId, wo.assignmentNo) : undefined;
 
@@ -28,34 +34,80 @@ export default function CompleteScreen() {
         if (ac.signal.aborted) return;
         if (d.status !== 'IN_PROGRESS') return setError('Việc không còn ở bước đang thực hiện, không nộp được.');
         setWo(d);
-        setText(drafts.get(draftKey(user.id, d.ticketId, d.assignmentNo)) ?? '');
+        const draft = drafts.get(draftKey(user.id, d.ticketId, d.assignmentNo));
+        setText(draft?.text ?? '');
+        setPhotos(draft?.photos ?? []);
       },
       (e) => !ac.signal.aborted && setError(e instanceof ApiError && e.status === 404 ? 'Việc không còn được giao cho bạn.' : 'Không tải được việc. Quay lại rồi thử lại.'),
     );
     return () => ac.abort();
   }, [api, ticketId, user]);
 
-  function edit(v: string) {
-    setText(v);
-    if (key) drafts.set(key, v);
+  // Mọi thay đổi chữ/ảnh ghi vào nháp, rời màn rồi quay lại vẫn còn
+  function keep(next: { text?: string; photos?: Photo[] }) {
+    const t = next.text ?? text;
+    const p = next.photos ?? photos;
+    if (next.text !== undefined) setText(t);
+    if (next.photos !== undefined) setPhotos(p);
+    if (key) drafts.set(key, { text: t, photos: p });
+  }
+
+  async function add(source: 'camera' | 'library') {
+    if (busy || picking) return;
+    setPicking(true);
+    setPhotoMsg(undefined);
+    try {
+      const got = await pickPhotos(source, MAX_IMAGES - photos.length);
+      if (got) keep({ photos: [...photos, ...got].slice(0, MAX_IMAGES) });
+    } catch (e) {
+      setPhotoMsg(
+        (e as Error).message === 'camera-denied'
+          ? 'Chưa cho phép dùng camera. Bạn vẫn có thể chọn ảnh từ thư viện hoặc chỉ nhập mô tả.'
+          : 'Không xử lý được ảnh này, chọn ảnh khác.',
+      );
+    } finally {
+      setPicking(false);
+    }
   }
 
   async function submit() {
     if (!wo || busy) return; // chặn nhấn đôi
     const description = text.trim();
-    if (!description) return setMsg('Cần mô tả hoặc ảnh. Nhập mô tả công việc đã làm.');
+    if (!description && photos.length === 0) return setMsg('Cần mô tả hoặc ít nhất 1 ảnh.');
     if (description.length > MAX_DESCRIPTION) return setMsg(`Mô tả tối đa ${MAX_DESCRIPTION.toLocaleString('vi-VN')} ký tự.`);
+    // Kiểm tra từng ảnh trước khi xin link; báo cạnh ảnh
+    const bad = photos.map((p) => ({ ...p, error: photoProblem(p) ?? undefined }));
+    if (bad.some((p) => p.error)) {
+      keep({ photos: bad.map((p) => (p.error ? { ...p, status: 'error' as const } : p)) });
+      return setPhotoMsg('Có ảnh không đạt điều kiện, bỏ ảnh đó rồi gửi lại.');
+    }
     const sent = { assignmentNo: wo.assignmentNo, version: wo.version };
     setBusy(true);
     setMsg(undefined);
+    setPhotoMsg(undefined);
     try {
-      await api.complete(wo.ticketId, { expectedVersion: sent.version, description, imageKeys: [] });
+      const up = await uploadPending({
+        photos,
+        issue: (files) => api.issueUploadUrls(wo.ticketId, { expectedVersion: sent.version, files }),
+        put: putPhoto,
+        onChange: (p) => keep({ photos: p }),
+      });
+      keep({ photos: up.photos });
+      if (!up.ok) return setPhotoMsg('Có ảnh chưa tải lên được. Bấm Gửi để thử lại, hoặc bỏ ảnh lỗi.');
+      const imageKeys = up.photos.map((p) => p.objectKey!);
+      await api.complete(wo.ticketId, { expectedVersion: sent.version, ...(description ? { description } : {}), imageKeys });
       finish();
     } catch (e) {
       if (e instanceof ApiError && e.status === 422) {
-        setMsg(e.body.fieldErrors[0]?.message ?? e.body.message);
+        const fe = e.body.fieldErrors[0];
+        if (e.body.code === 'INVALID_IMAGE' || fe?.field === 'imageKeys' || fe?.field === 'files') {
+          // Server từ chối ảnh: giữ ảnh, bỏ khóa cũ để lần sau xin link mới; không tự bỏ ảnh để gửi chữ
+          keep({ photos: resetUploads(photos) });
+          setPhotoMsg(fe?.message ?? e.body.message);
+        } else setMsg(fe?.message ?? e.body.message);
         return;
       }
+      if (!(e instanceof ApiError) && (e as Error).message.includes('không khớp')) return setMsg((e as Error).message);
       // 409, 404, mất phản hồi hoặc 5xx: đọc T03 đối chiếu lượt, không tự gửi lại
       const now = await api.getTicket(wo.ticketId).catch((err) => (err instanceof ApiError && err.status === 404 ? ('gone' as const) : undefined));
       if (!now) {
@@ -66,7 +118,9 @@ export default function CompleteScreen() {
       if (outcome === 'submitted') return finish();
       if (outcome === 'retry') return setMsg('Chưa nộp được (mất kết nối hoặc máy chủ lỗi). Bấm Gửi để thử lại.');
       if (outcome === 'changed' && now !== 'gone') {
+        // Version đổi sau khi PUT: link cũ gắn version cũ, xin link mới và tải lại khi người dùng xác nhận (04 mục 4)
         setWo(now);
+        keep({ photos: resetUploads(photos) });
         setMsg(`Việc vừa thay đổi (ưu tiên ${now.priority}, ${now.alarms.length} cảnh báo). Xem lại rồi bấm Gửi để xác nhận nộp.`);
         return;
       }
@@ -90,6 +144,8 @@ export default function CompleteScreen() {
   if (!wo) return <Text style={[s.page, s.muted]}>Đang tải…</Text>;
 
   const len = text.trim().length;
+  const locked = busy || picking; // khóa thứ tự danh sách khi đang tải
+  const full = photos.length >= MAX_IMAGES;
   return (
     <ScrollView style={s.page} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
       <View style={s.card}>
@@ -107,7 +163,7 @@ export default function CompleteScreen() {
         <TextInput
           style={s.input}
           value={text}
-          onChangeText={edit}
+          onChangeText={(v) => keep({ text: v })}
           multiline
           maxLength={MAX_DESCRIPTION}
           editable={!busy}
@@ -115,19 +171,59 @@ export default function CompleteScreen() {
           accessibilityLabel="Mô tả công việc đã làm"
         />
         <Text style={s.muted}>{len.toLocaleString('vi-VN')}/{MAX_DESCRIPTION.toLocaleString('vi-VN')}</Text>
-        <Text style={s.muted}>Gửi ảnh sẽ có ở bản sau. Nháp được giữ khi rời màn này, xóa khi đăng xuất.</Text>
-        {msg && <Text style={s.error} accessibilityRole="alert">{msg}</Text>}
-        <Pressable
-          style={({ pressed }) => [s.button, pressed && s.pressed, busy && s.disabled]}
-          onPress={submit}
-          disabled={busy}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: busy, busy }}
-        >
-          {busy ? <ActivityIndicator color="#fff" /> : <Text style={s.buttonText}>Gửi hoàn thành</Text>}
-        </Pressable>
       </View>
+      <View style={s.card}>
+        <Text style={s.h2}>
+          Ảnh ({photos.length}/{MAX_IMAGES})
+        </Text>
+        {photos.map((p, i) => (
+          <View key={p.id} style={s.photo}>
+            <Image source={{ uri: p.uri }} style={s.thumb} accessibilityLabel={`Ảnh ${i + 1}`} />
+            <View style={s.photoInfo}>
+              <Text style={p.status === 'error' ? s.error : s.body}>
+                Ảnh {i + 1} · {STATUS_TEXT[p.status]}
+              </Text>
+              <Text style={s.muted}>
+                {p.sizeBytes < 1_048_576 ? `${Math.ceil(p.sizeBytes / 1024)} KB` : `${(p.sizeBytes / 1_048_576).toFixed(1)} MB`} · {p.width}×{p.height}
+              </Text>
+              {!!p.error && <Text style={s.error}>{p.error}</Text>}
+            </View>
+            {p.status === 'uploading' ? (
+              <ActivityIndicator color={c.brandText} />
+            ) : (
+              <Pressable onPress={() => keep({ photos: photos.filter((x) => x.id !== p.id) })} disabled={locked} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Bỏ ảnh ${i + 1}`}>
+                <Text style={[s.link, locked && s.dim]}>Bỏ</Text>
+              </Pressable>
+            )}
+          </View>
+        ))}
+        {photoMsg && <Text style={s.error} accessibilityRole="alert">{photoMsg}</Text>}
+        <View style={s.row}>
+          <Btn label="Chụp ảnh" onPress={() => add('camera')} disabled={locked || full} />
+          <Btn label="Chọn ảnh" onPress={() => add('library')} disabled={locked || full} />
+        </View>
+        {picking && <Text style={s.muted}>Đang xử lý ảnh…</Text>}
+        <Text style={s.muted}>Tối đa {MAX_IMAGES} ảnh. Ảnh lớn được thu nhỏ tự động. Nháp giữ khi rời màn này, xóa khi đăng xuất.</Text>
+      </View>
+      {msg && <Text style={s.error} accessibilityRole="alert">{msg}</Text>}
+      <Pressable
+        style={({ pressed }) => [s.button, pressed && s.pressed, locked && s.disabled]}
+        onPress={submit}
+        disabled={locked}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: locked, busy }}
+      >
+        {busy ? <ActivityIndicator color="#fff" /> : <Text style={s.buttonText}>Gửi hoàn thành</Text>}
+      </Pressable>
     </ScrollView>
+  );
+}
+
+function Btn(p: { label: string; onPress(): void; disabled?: boolean }) {
+  return (
+    <Pressable style={[s.btn, p.disabled && s.dim]} onPress={p.onPress} disabled={p.disabled} accessibilityRole="button" accessibilityState={{ disabled: !!p.disabled }}>
+      <Text style={s.btnText}>{p.label}</Text>
+    </Pressable>
   );
 }
 
@@ -142,6 +238,14 @@ const s = StyleSheet.create({
   rework: { backgroundColor: c.dangerSoft, borderRadius: radius.card, padding: 16, gap: 4 },
   reworkTitle: { color: c.danger, fontWeight: '600' },
   input: { borderWidth: 1, borderColor: c.borderInput, borderRadius: radius.md, padding: 12, minHeight: 140, fontSize: 16, color: c.text, textAlignVertical: 'top' },
+  photo: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  thumb: { width: 64, height: 64, borderRadius: radius.md, backgroundColor: c.bg },
+  photoInfo: { flex: 1, gap: 2 },
+  row: { flexDirection: 'row', gap: 12 },
+  btn: { flex: 1, minHeight: 48, borderRadius: radius.xl, borderWidth: 1, borderColor: c.brandText, alignItems: 'center', justifyContent: 'center' },
+  btnText: { color: c.brandText, fontSize: 16, fontWeight: '600' },
+  link: { color: c.brandText, fontWeight: '600' },
+  dim: { opacity: 0.5 },
   button: { backgroundColor: c.brandText, borderRadius: radius.xl, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   pressed: { backgroundColor: c.brandTextStrong },
   disabled: { opacity: 0.5 },
