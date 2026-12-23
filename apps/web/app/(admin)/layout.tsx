@@ -11,6 +11,7 @@ import { useSession } from '@/lib/session';
 const NAV: { href: string; label: string; roles: Role[] }[] = [
   { href: '/dashboard', label: 'Dashboard', roles: ['ADMIN', 'CD'] },
   { href: '/tickets', label: 'Danh sách WO', roles: ['ADMIN', 'CD'] },
+  { href: '/users', label: 'Nhân viên và thiết bị', roles: ['ADMIN'] },
 ];
 
 export default function AdminLayout({ children }: { children: ReactNode }) {

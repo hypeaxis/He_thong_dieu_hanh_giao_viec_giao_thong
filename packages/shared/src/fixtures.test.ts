@@ -176,3 +176,17 @@ test('T03: không nhận page/size; FT được giao lại không thấy bằng 
   assert.equal((await cd.getTicket(id)).evidences.length, 1);
   await assert.rejects(a.getTicket(id), code('NOT_FOUND'));
 });
+
+test('A06–A08: máy mẫu theo User.id, gửi thử theo Device.id, máy đã gỡ trả 409', async () => {
+  const tr = createFixtureTransport();
+  const admin = await session(tr, 'admin.demo');
+  const [a] = (await admin.listDevices(31)).items;
+  assert.equal(a.id, 51);
+  assert.ok(!('bindingId' in a) && !('pushToken' in a));
+  assert.deepEqual(await admin.testPush(51), { mode: 'MOCK', result: 'RECORDED', deviceId: 'install-a' });
+  await assert.rejects(admin.testPush(54), code('DEVICE_UNAVAILABLE'));
+  await admin.removeDevice(51);
+  assert.equal((await admin.listDevices(31)).items[0].isActive, false);
+  await assert.rejects(admin.testPush(51), code('DEVICE_UNAVAILABLE'));
+  await assert.rejects((await session(tr, 'cd.demo')).listDevices(31), code('FORBIDDEN'));
+});

@@ -94,6 +94,12 @@ button.secondary {
 button.secondary:hover:not(:disabled) {
   background: var(--bg-high);
 }
+/* Đứng sau button.secondary: luật đó cụ thể hơn button:disabled nên đè mất kiểu bị khóa */
+button.secondary:disabled {
+  background: #ebebeb;
+  color: var(--text-disable);
+  box-shadow: none;
+}
 button.link {
   min-height: 0;
   padding: 0;
@@ -481,4 +487,28 @@ dialog.card {
 }
 dialog::backdrop {
   background: rgb(0 0 0 / 0.35);
+}
+
+/* ---- Nhân viên và thiết bị (W06) ---- */
+.devices th,
+.devices td {
+  padding: 12px 10px;
+}
+.devices td {
+  white-space: nowrap;
+}
+.badge.off {
+  background: var(--bg-high);
+  color: var(--text-subtle);
+}
+.devices td.wrap,
+.devices td:last-child {
+  white-space: normal;
+}
+.devices .actions {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.devices button {
+  white-space: nowrap;
 }

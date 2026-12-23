@@ -63,7 +63,12 @@ export function createFixtureTransport(): Transport {
     { id: 34, username: 'ft.d', fullName: 'FT D', phone: '0900000034', role: 'FT', isActive: true, password: FIXTURE_PASSWORD },
     { id: 35, username: 'ft.e', fullName: 'FT E', phone: '0900000035', role: 'FT', isActive: false, password: FIXTURE_PASSWORD },
   ];
-  const devices: (Device & { bindingId: string; seq: number; pushToken: string | null })[] = [];
+  const devices: (Device & { bindingId: string; seq: number; pushToken: string | null })[] = [
+    // Máy mẫu cho màn Nhân viên và thiết bị (W06): A, B đang dùng; D đã đăng xuất nên đã gỡ token
+    { id: 51, userId: 31, deviceId: 'install-a', deviceName: 'Galaxy A54', platform: 'ANDROID', isActive: true, hasPushToken: true, lastSeenAt: new Date(Date.now() - 3 * 60_000).toISOString(), bindingId: 'fixture-binding-a', seq: 3, pushToken: 'mock-install-a' },
+    { id: 52, userId: 32, deviceId: 'install-b', deviceName: 'Redmi Note 13', platform: 'ANDROID', isActive: true, hasPushToken: true, lastSeenAt: new Date(Date.now() - 25 * 60_000).toISOString(), bindingId: 'fixture-binding-b', seq: 1, pushToken: 'mock-install-b' },
+    { id: 54, userId: 34, deviceId: 'install-d', deviceName: 'Galaxy A15', platform: 'ANDROID', isActive: false, hasPushToken: false, lastSeenAt: new Date(Date.now() - 26 * 3600_000).toISOString(), bindingId: 'fixture-binding-d', seq: 2, pushToken: null },
+  ];
   const tickets = new Map<number, Rec>();
   const sourceKeys = new Map<string, number>();
   const idemKeys = new Map<string, { hash: string; ticketId: number }>();
