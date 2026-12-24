@@ -1,0 +1,63 @@
+{
+  "loginRequest": {
+    "username": "ft.a",
+    "password": "<demo-password-placeholder>"
+  },
+  "loginResponse": {
+    "accessToken": "<jwt-placeholder>",
+    "expiresAt": "2026-12-17T10:00:00Z",
+    "user": {
+      "id": 31,
+      "username": "ft.a",
+      "fullName": "FT A",
+      "phone": null,
+      "role": "FT",
+      "isActive": true
+    }
+  },
+  "logoutWithDevice": {
+    "deviceId": "install-a",
+    "bindingId": "7a55d363-8bfc-4abc-82d7-8970d2a595cd"
+  },
+  "logoutSessionOnly": {},
+  "registerDeviceRequest": {
+    "deviceId": "install-a",
+    "deviceName": "Máy A",
+    "platform": "ANDROID",
+    "pushToken": "mock-a",
+    "registrationSeq": 12
+  },
+  "registeredDeviceDto": {
+    "id": 51,
+    "userId": 31,
+    "deviceId": "install-a",
+    "deviceName": "Máy A",
+    "platform": "ANDROID",
+    "isActive": true,
+    "hasPushToken": true,
+    "lastSeenAt": "2026-12-17T02:00:00Z",
+    "bindingId": "7a55d363-8bfc-4abc-82d7-8970d2a595cd"
+  },
+  "devicePage": {
+    "items": [
+      {
+        "id": 51,
+        "userId": 31,
+        "deviceId": "install-a",
+        "deviceName": "Máy A",
+        "platform": "ANDROID",
+        "isActive": true,
+        "hasPushToken": true,
+        "lastSeenAt": "2026-12-17T02:00:00Z"
+      }
+    ],
+    "page": 0,
+    "size": 20,
+    "total": 1
+  },
+  "testPushResultMock": {
+    "mode": "MOCK",
+    "result": "RECORDED",
+    "deviceId": "install-a"
+  }
+}

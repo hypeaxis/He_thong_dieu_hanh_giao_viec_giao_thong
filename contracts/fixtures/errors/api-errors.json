@@ -1,0 +1,153 @@
+{
+  "400_BAD_REQUEST": {
+    "code": "BAD_REQUEST",
+    "message": "Dữ liệu yêu cầu không hợp lệ hoặc chứa thuộc tính không hỗ trợ.",
+    "fieldErrors": [],
+    "currentVersion": null,
+    "traceId": "demo-err-400"
+  },
+  "401_UNAUTHENTICATED": {
+    "code": "UNAUTHENTICATED",
+    "message": "Chưa xác thực hoặc phiên đăng nhập không hợp lệ.",
+    "fieldErrors": [],
+    "currentVersion": null,
+    "traceId": "demo-err-401"
+  },
+  "403_FORBIDDEN": {
+    "code": "FORBIDDEN",
+    "message": "Không có quyền thực hiện thao tác này.",
+    "fieldErrors": [],
+    "currentVersion": null,
+    "traceId": "demo-err-403"
+  },
+  "404_NOT_FOUND": {
+    "code": "NOT_FOUND",
+    "message": "Không tìm thấy tài nguyên.",
+    "fieldErrors": [],
+    "currentVersion": null,
+    "traceId": "demo-err-404"
+  },
+  "409_VERSION_CONFLICT": {
+    "code": "VERSION_CONFLICT",
+    "message": "WO đã thay đổi. Hãy tải lại.",
+    "fieldErrors": [],
+    "currentVersion": 7,
+    "traceId": "demo-err-409-ver"
+  },
+  "409_INVALID_STATE": {
+    "code": "INVALID_STATE",
+    "message": "Trạng thái WO không cho phép thao tác này.",
+    "fieldErrors": [],
+    "currentVersion": null,
+    "traceId": "demo-err-409-state"
+  },
+  "409_KEY_REUSED": {
+    "code": "KEY_REUSED",
+    "message": "Idempotency-Key đã được sử dụng với nội dung khác.",
+    "fieldErrors": [],
+    "currentVersion": null,
+    "traceId": "demo-err-409-key"
+  },
+  "409_USERNAME_TAKEN": {
+    "code": "USERNAME_TAKEN",
+    "message": "Tên đăng nhập đã tồn tại.",
+    "fieldErrors": [],
+    "currentVersion": null,
+    "traceId": "demo-err-409-username"
+  },
+  "409_DEVICE_UNAVAILABLE": {
+    "code": "DEVICE_UNAVAILABLE",
+    "message": "Thiết bị không hoạt động hoặc chưa có push token.",
+    "fieldErrors": [],
+    "currentVersion": null,
+    "traceId": "demo-err-409-device"
+  },
+  "409_STALE_DEVICE_REGISTRATION": {
+    "code": "STALE_DEVICE_REGISTRATION",
+    "message": "Yêu cầu đăng ký thiết bị đã cũ.",
+    "fieldErrors": [],
+    "currentVersion": null,
+    "traceId": "demo-device-11"
+  },
+  "422_VALIDATION_ERROR": {
+    "code": "VALIDATION_ERROR",
+    "message": "Dữ liệu không hợp lệ.",
+    "fieldErrors": [
+      {
+        "field": "reason",
+        "message": "Cần nhập lý do"
+      }
+    ],
+    "currentVersion": null,
+    "traceId": "demo-err-422"
+  },
+  "422_EVIDENCE_REQUIRED": {
+    "code": "EVIDENCE_REQUIRED",
+    "message": "Cần mô tả hoặc ảnh.",
+    "fieldErrors": [
+      {
+        "field": "description",
+        "message": "Nhập mô tả hoặc gửi ảnh."
+      }
+    ],
+    "currentVersion": null,
+    "traceId": "case-q10"
+  },
+  "422_INVALID_IMAGE_OVER_20MP": {
+    "code": "INVALID_IMAGE",
+    "message": "Ảnh vượt quá giới hạn 20.000.000 pixel (6000x4000).",
+    "fieldErrors": [
+      {
+        "field": "imageKeys",
+        "message": "Kích thước ảnh vượt quá 20.000.000 pixel."
+      }
+    ],
+    "currentVersion": null,
+    "traceId": "case-q11-24mp"
+  },
+  "422_INVALID_FT": {
+    "code": "INVALID_FT",
+    "message": "FT được chọn không tồn tại hoặc đã ngừng hoạt động.",
+    "fieldErrors": [
+      {
+        "field": "ftUserId",
+        "message": "FT được chọn không tồn tại hoặc đã ngừng hoạt động."
+      }
+    ],
+    "currentVersion": null,
+    "traceId": "demo-err-422-ft"
+  },
+  "422_INVALID_CRON": {
+    "code": "INVALID_CRON",
+    "message": "Biểu thức cron không hợp lệ.",
+    "fieldErrors": [
+      {
+        "field": "cronExpr",
+        "message": "Biểu thức cron không hợp lệ."
+      }
+    ],
+    "currentVersion": null,
+    "traceId": "demo-err-422-cron"
+  },
+  "503_STORAGE_UNAVAILABLE": {
+    "code": "STORAGE_UNAVAILABLE",
+    "message": "Dịch vụ lưu trữ bằng chứng tạm thời không khả dụng.",
+    "fieldErrors": [],
+    "currentVersion": null,
+    "traceId": "demo-err-503-storage"
+  },
+  "503_PUSH_UNAVAILABLE": {
+    "code": "PUSH_UNAVAILABLE",
+    "message": "Hàng đợi gửi thông báo đang đầy.",
+    "fieldErrors": [],
+    "currentVersion": null,
+    "traceId": "demo-err-503-push"
+  },
+  "503_WRITE_BUSY": {
+    "code": "WRITE_BUSY",
+    "message": "Hệ thống đang bận xử lý bản ghi, vui lòng kiểm tra lại kết quả.",
+    "fieldErrors": [],
+    "currentVersion": null,
+    "traceId": "demo-err-503-busy"
+  }
+}

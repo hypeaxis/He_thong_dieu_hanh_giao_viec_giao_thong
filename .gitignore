@@ -1,0 +1,50 @@
+HELP.md
+target/
+.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+build/
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+### VS Code ###
+.vscode/
+
+### Local secrets / env ###
+infra/.env
+.env
+*.local.env
+*.postman_environment.local.json
+*firebase-adminsdk*.json
+*service-account*.json
+google-services.json
+
+### Hồ sơ làm việc với AI, chỉ giữ ở máy ###
+/WO-BE-v1.1.1-Nam-JDK25/*
+!/WO-BE-v1.1.1-Nam-JDK25/docs/
+/WO-BE-v1.1.1-Nam-JDK25/docs/PROGRESS.md
+!/WO-BE-v1.1.1-Nam-JDK25/03-F01/
+/WO-BE-v1.1.1-Nam-JDK25/03-F01/*
+!/WO-BE-v1.1.1-Nam-JDK25/03-F01/QUYET-DINH-NAM.md

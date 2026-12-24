@@ -1,0 +1,145 @@
+{
+  "alarmNewLeadingZero": {
+    "sourceSystem": "GNOC",
+    "externalTicketId": "00042",
+    "externalAlarmId": "AL-001",
+    "alarmCode": "POWER_FAIL",
+    "targetObject": "BTS_HN_01",
+    "severity": "MAJOR",
+    "title": "Mất nguồn BTS"
+  },
+  "alarmUpgradePriority": {
+    "sourceSystem": "GNOC",
+    "externalTicketId": "00042",
+    "externalAlarmId": "AL-002",
+    "alarmCode": "BATTERY_CRITICAL",
+    "targetObject": "BTS_HN_01",
+    "severity": "CRITICAL",
+    "title": "Cảnh báo nâng ưu tiên"
+  },
+  "alarmDuplicateReplay": {
+    "sourceSystem": "GNOC",
+    "externalTicketId": "00042",
+    "externalAlarmId": "AL-002",
+    "alarmCode": "BATTERY_CRITICAL",
+    "targetObject": "BTS_HN_01",
+    "severity": "WARNING",
+    "title": "Bản tin lặp không đổi dữ liệu"
+  },
+  "historyPageMultiTurn": {
+    "items": [
+      {
+        "ftUserId": 32,
+        "ticketId": 205,
+        "woCode": "WO-000205",
+        "title": "Kiểm tra nguồn",
+        "status": "CLOSED",
+        "assignedAt": "2026-12-17T01:58:00Z",
+        "acceptedAt": "2026-12-17T02:00:00Z",
+        "completedAt": "2026-12-17T02:32:00Z",
+        "closedAt": "2026-12-17T02:35:00Z",
+        "processingSeconds": 1020,
+        "reworkCount": 1,
+        "rejectionReason": null,
+        "attempts": [
+          {
+            "assignmentNo": 2,
+            "assignedAt": "2026-12-17T01:58:00Z",
+            "acceptedAt": "2026-12-17T02:00:00Z",
+            "completedAt": "2026-12-17T02:10:00Z",
+            "processingSeconds": 600,
+            "rejectedAt": null,
+            "rejectionReason": null,
+            "reworkedAt": "2026-12-17T02:20:00Z",
+            "reworkReason": "Cần ảnh mới"
+          },
+          {
+            "assignmentNo": 3,
+            "assignedAt": "2026-12-17T02:20:00Z",
+            "acceptedAt": "2026-12-17T02:25:00Z",
+            "completedAt": "2026-12-17T02:32:00Z",
+            "processingSeconds": 420,
+            "rejectedAt": null,
+            "rejectionReason": null,
+            "reworkedAt": null,
+            "reworkReason": null
+          }
+        ]
+      }
+    ],
+    "page": 0,
+    "size": 20,
+    "total": 1
+  },
+  "scheduleAssignedDirectly": {
+    "ticketId": 301,
+    "woCode": "WO-000301",
+    "source": "SCHEDULED",
+    "sourceSystem": null,
+    "externalTicketId": null,
+    "scheduleId": 7,
+    "scheduledAt": "2026-12-17T01:00:00Z",
+    "title": "Kiểm tra nguồn BTS",
+    "description": null,
+    "targetObject": null,
+    "priority": "P3",
+    "status": "WAITING_FT",
+    "cdUserId": null,
+    "ftUserId": 31,
+    "ftName": "FT A",
+    "assignmentNo": 1,
+    "version": 2,
+    "lastReworkReason": null,
+    "dueAt": "2026-12-17T02:16:00Z",
+    "createdAt": "2026-12-17T01:16:00Z",
+    "closedAt": null
+  },
+  "scheduleFtInactiveFallback": {
+    "ticketId": 302,
+    "woCode": "WO-000302",
+    "source": "SCHEDULED",
+    "sourceSystem": null,
+    "externalTicketId": null,
+    "scheduleId": 8,
+    "scheduledAt": null,
+    "title": "Kiểm tra nguồn BTS",
+    "description": null,
+    "targetObject": null,
+    "priority": "P3",
+    "status": "WAITING_CD",
+    "cdUserId": null,
+    "ftUserId": null,
+    "ftName": null,
+    "assignmentNo": 0,
+    "version": 1,
+    "lastReworkReason": null,
+    "dueAt": "2026-12-17T02:16:00Z",
+    "createdAt": "2026-12-17T01:16:00Z",
+    "closedAt": null
+  },
+  "summaryDto": {
+    "total": 2,
+    "byStatus": {
+      "WAITING_CD": 1,
+      "WAITING_FT": 0,
+      "IN_PROGRESS": 0,
+      "PAUSED": 0,
+      "PENDING_APPROVAL": 1,
+      "CLOSED": 0,
+      "REJECTED_BY_CD": 0
+    },
+    "byPriority": {
+      "P1": 0,
+      "P2": 1,
+      "P3": 1,
+      "P4": 0
+    },
+    "bySource": {
+      "ALARM": 1,
+      "MANUAL": 1,
+      "SCHEDULED": 0
+    },
+    "overdue": 0,
+    "cdQueue": 2
+  }
+}

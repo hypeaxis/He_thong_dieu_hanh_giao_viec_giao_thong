@@ -1,0 +1,8 @@
+# Chỉ dùng khi máy khác trong cùng mạng riêng cần tải ảnh (web, app của Ning). Luôn đi kèm infra/compose.yaml:
+#   docker compose --env-file infra/.env -f infra/compose.yaml -f infra/compose.lan.yaml up -d
+# File này chỉ thêm một chỗ nghe cho cổng 9000 của MinIO, trên đúng IP điền ở MINIO_LAN_IP.
+# Oracle, Redis và console MinIO 9001 vẫn chỉ nghe 127.0.0.1. Cách đặt biến: infra/README.md
+services:
+  minio:
+    ports:
+      - "${MINIO_LAN_IP:?Dien IP LAN cua may nay vao MINIO_LAN_IP, khong dung 0.0.0.0}:9000:9000"

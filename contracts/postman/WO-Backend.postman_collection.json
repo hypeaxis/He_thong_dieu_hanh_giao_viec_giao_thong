@@ -1,0 +1,4802 @@
+{
+  "info": {
+    "name": "WO Backend API v1.1.1",
+    "description": "Kịch bản theo docs/wo-be/13-POSTMAN-FLOWS.md, folder 00 đến 09, đủ 26 API. Không chứa token, mật khẩu hay URL ký. Cách chạy: README.md, mục Postman.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "00 Xác thực bốn phiên và máy thử",
+      "description": "Request đầu tiên mở một lượt mới. Luôn chạy folder này trước các folder khác.",
+      "item": [
+        {
+          "name": "00.01 A01 ADMIN, mở lượt mới",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Mỗi lần chạy request này là một lượt mới: mã lượt, khóa, máy thử và ngày giờ mới, giữ nguyên tới hết lượt.",
+                  "const uuid = () => pm.variables.replaceIn('{{$guid}}');",
+                  "const vn = (ms) => new Date(ms + 7 * 3600 * 1000).toISOString().slice(0, 10);",
+                  "const now = Date.now();",
+                  "const runId = 'BE-' + vn(now).replace(/-/g, '') + '-' + uuid().slice(0, 6).toUpperCase();",
+                  "['jwtAdmin', 'jwtCd', 'jwtA', 'jwtB', 'jwtC', 'idA', 'idB', 'idC', 'rowA', 'rowB', 'rowC', 'rowX', 'bindingA', 'bindingB',",
+                  "    'bindingC', 'bindingX', 'bindingXB', 'mainId', 'mainCode', 'ver', 'tempKey', 'putUrl', 'getUrl', 'manualId', 'rejId', 'prioId',",
+                  "    'scheduleId', 'scheduleVersion', 'slot', 'runNowId', 'slotId', 'altId', 'altVer', 'page', 'polls', 'sum', 'sumIndex', 'sumCounts',",
+                  "    'sumTry', 'sumQuery'].forEach((k) => pm.environment.unset(k));",
+                  "const values = {",
+                  "    runId,",
+                  "    manualKey: uuid(),",
+                  "    runKey: uuid(),",
+                  "    installA: 'pm-a-' + runId,",
+                  "    installB: 'pm-b-' + runId,",
+                  "    installC: 'pm-c-' + runId,",
+                  "    installX: 'pm-x-' + runId,",
+                  "    seqA: 0,",
+                  "    seqB: 0,",
+                  "    seqC: 0,",
+                  "    cUser: 'pm.c.' + runId.toLowerCase(),",
+                  "    cPwd: uuid(),",
+                  "    futureDue: new Date(now + 2 * 3600 * 1000).toISOString().slice(0, 19) + 'Z',",
+                  "    fromDate: vn(now),",
+                  "    toDate: vn(now + 24 * 3600 * 1000)",
+                  "};",
+                  "Object.keys(values).forEach((k) => pm.environment.set(k, values[k]));",
+                  "console.log('RUN ' + runId);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Đúng vai ADMIN', () => pm.expect(j.user.role).to.eql('ADMIN'));",
+                  "if (pm.response.code === 200) {",
+                  "    pm.environment.set('jwtAdmin', j.accessToken);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"username\": \"admin.demo\", \"password\": \"{{adminPwd}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "00.02 A01 CD",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Đúng vai CD', () => pm.expect(j.user.role).to.eql('CD'));",
+                  "if (pm.response.code === 200) {",
+                  "    pm.environment.set('jwtCd', j.accessToken);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"username\": \"cd.demo\", \"password\": \"{{cdPwd}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "00.03 A01 FT A",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Đúng vai FT', () => pm.expect(j.user.role).to.eql('FT'));",
+                  "if (pm.response.code === 200) {",
+                  "    pm.environment.set('jwtA', j.accessToken);",
+                  "    pm.environment.set('idA', j.user.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"username\": \"ft.a\", \"password\": \"{{aPwd}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "00.04 A01 FT B",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Đúng vai FT', () => pm.expect(j.user.role).to.eql('FT'));",
+                  "if (pm.response.code === 200) {",
+                  "    pm.environment.set('jwtB', j.accessToken);",
+                  "    pm.environment.set('idB', j.user.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"username\": \"ft.b\", \"password\": \"{{bPwd}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "00.05 A03 CD xem danh sách FT",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Có FT A và B, chỉ FT đang hoạt động, ẩn phone', () => {",
+                  "    const ids = j.items.map((u) => String(u.id));",
+                  "    pm.expect(ids).to.include.members([String(pm.environment.get('idA')), String(pm.environment.get('idB'))]);",
+                  "    pm.expect(j.items.every((u) => u.role === 'FT' && u.isActive && u.phone === null)).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtCd}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/users?role=FT&isActive=true&page=0&size=100"
+          }
+        },
+        {
+          "name": "00.06 A05 FT A đăng ký máy",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('seqA', Number(pm.environment.get('seqA')) + 1); // lưu số mới trước khi gửi"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Đúng máy, có bindingId, không lộ token', () => {",
+                  "    pm.expect(j.deviceId).to.eql(pm.environment.get('installA'));",
+                  "    pm.expect(j.isActive).to.eql(true);",
+                  "    pm.expect(j.bindingId).to.be.a('string').and.not.empty;",
+                  "    pm.expect(j).to.not.have.any.keys('pushToken', 'registrationSeq');",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.environment.set('rowA', j.id);",
+                  "    pm.environment.set('bindingA', j.bindingId);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"deviceId\":\"{{installA}}\",\"deviceName\":\"Fixture A\",\"platform\":\"ANDROID\",\"pushToken\":\"mock-a-{{runId}}\",\"registrationSeq\":{{seqA}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/devices"
+          }
+        },
+        {
+          "name": "00.07 A05 FT B đăng ký máy",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('seqB', Number(pm.environment.get('seqB')) + 1); // lưu số mới trước khi gửi"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Đúng máy, có bindingId, không lộ token', () => {",
+                  "    pm.expect(j.deviceId).to.eql(pm.environment.get('installB'));",
+                  "    pm.expect(j.isActive).to.eql(true);",
+                  "    pm.expect(j.bindingId).to.be.a('string').and.not.empty;",
+                  "    pm.expect(j).to.not.have.any.keys('pushToken', 'registrationSeq');",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.environment.set('rowB', j.id);",
+                  "    pm.environment.set('bindingB', j.bindingId);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"deviceId\":\"{{installB}}\",\"deviceName\":\"Fixture B\",\"platform\":\"ANDROID\",\"pushToken\":\"mock-b-{{runId}}\",\"registrationSeq\":{{seqB}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/devices"
+          }
+        },
+        {
+          "name": "00.08 A06 máy của A",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('page')) { pm.environment.set('page', 0); }",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const items = (j && j.items) || [];",
+                  "const hit = items.find((x) => x.id === Number(pm.environment.get('rowA')));",
+                  "const page = Number(pm.environment.get('page'));",
+                  "if (!hit && pm.response.code === 200 && (page + 1) * 100 < j.total && page < 60) {",
+                  "    pm.environment.set('page', page + 1);",
+                  "    pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "    pm.environment.unset('page');",
+                  "    pm.test('Có dòng máy trong danh sách', () => pm.expect(hit, 'dòng cần tìm').to.be.an('object'));",
+                  "    if (hit) {",
+                  "        pm.test('Máy đang bật, không lộ bindingId', () => {",
+                  "            pm.expect([hit.isActive, hit.hasPushToken]).to.eql([true, true]);",
+                  "            pm.expect(hit).to.not.have.any.keys('bindingId', 'pushToken', 'registrationSeq');",
+                  "        });",
+                  "    }",
+                  "}",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/users/{{idA}}/devices?page={{page}}&size=100"
+          }
+        },
+        {
+          "name": "00.09 A06 máy của B",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('page')) { pm.environment.set('page', 0); }",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const items = (j && j.items) || [];",
+                  "const hit = items.find((x) => x.id === Number(pm.environment.get('rowB')));",
+                  "const page = Number(pm.environment.get('page'));",
+                  "if (!hit && pm.response.code === 200 && (page + 1) * 100 < j.total && page < 60) {",
+                  "    pm.environment.set('page', page + 1);",
+                  "    pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "    pm.environment.unset('page');",
+                  "    pm.test('Có dòng máy trong danh sách', () => pm.expect(hit, 'dòng cần tìm').to.be.an('object'));",
+                  "    if (hit) {",
+                  "        pm.test('Máy đang bật, không lộ bindingId', () => {",
+                  "            pm.expect([hit.isActive, hit.hasPushToken]).to.eql([true, true]);",
+                  "            pm.expect(hit).to.not.have.any.keys('bindingId', 'pushToken', 'registrationSeq');",
+                  "        });",
+                  "    }",
+                  "}",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/users/{{idB}}/devices?page={{page}}&size=100"
+          }
+        },
+        {
+          "name": "00.10 A08 gửi thử máy A",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 202', () => pm.response.to.have.status(202));",
+                  "const j = pm.response.json();",
+                  "pm.test('MOCK RECORDED', () => pm.expect(j).to.eql({ mode: 'MOCK', result: 'RECORDED', deviceId: pm.environment.get('installA') }));",
+                  "setTimeout(() => {}, 1000); // chờ bộ ghi MOCK ghi xong push của bước này"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/devices/{{rowA}}/test-push"
+          }
+        },
+        {
+          "name": "00.11 A08 gửi thử máy B",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 202', () => pm.response.to.have.status(202));",
+                  "const j = pm.response.json();",
+                  "pm.test('MOCK RECORDED', () => pm.expect(j).to.eql({ mode: 'MOCK', result: 'RECORDED', deviceId: pm.environment.get('installB') }));",
+                  "setTimeout(() => {}, 1000); // chờ bộ ghi MOCK ghi xong push của bước này"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/devices/{{rowB}}/test-push"
+          }
+        },
+        {
+          "name": "00.12 D01 CD đọc thống kê",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Đủ khóa kể cả khi bằng 0', () => {",
+                  "    const keys = {\"byStatus\": [\"WAITING_CD\", \"WAITING_FT\", \"IN_PROGRESS\", \"PAUSED\", \"PENDING_APPROVAL\", \"CLOSED\", \"REJECTED_BY_CD\"], \"byPriority\": [\"P1\", \"P2\", \"P3\", \"P4\"], \"bySource\": [\"ALARM\", \"MANUAL\", \"SCHEDULED\"]};",
+                  "    Object.keys(keys).forEach((group) => pm.expect(j[group]).to.have.all.keys(keys[group]));",
+                  "    pm.expect(j).to.have.all.keys('total', 'byStatus', 'byPriority', 'bySource', 'overdue', 'cdQueue');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtCd}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/dashboard/summary"
+          }
+        },
+        {
+          "name": "00.13 T02 CD đọc danh sách WO",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Đúng khung trang', () => {",
+                  "    pm.expect(j).to.have.all.keys('items', 'page', 'size', 'total');",
+                  "    pm.expect([j.page, j.size]).to.eql([0, 20]);",
+                  "    pm.expect(j.items.length).to.be.at.most(20);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtCd}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/tickets?page=0&size=20"
+          }
+        }
+      ]
+    },
+    {
+      "name": "01 Đường đi 12 sự kiện",
+      "description": "Chuỗi chính theo docs/wo-be/13-POSTMAN-FLOWS.md mục 3. Không thêm alarm vào WO này.",
+      "item": [
+        {
+          "name": "01.01 N01 tạo WO",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "const j = pm.response.json();",
+                  "pm.test('WAITING_CD v1', () => pm.expect(j.status + ' v' + j.version).to.eql('WAITING_CD v1'));",
+                  "",
+                  " pm.test('P2, chưa có hạn, chưa giao', () => pm.expect([j.priority, j.dueAt, j.ftUserId, j.assignmentNo]).to.eql(['P2', null, null, 0]));",
+                  "if (pm.response.code === 201) {",
+                  "    pm.environment.set('mainId', j.ticketId);",
+                  "    pm.environment.set('mainCode', j.woCode);",
+                  "    pm.environment.set('ver', j.version);",
+                  "    console.log('MAIN ' + pm.environment.get('runId') + ' ticketId=' + j.ticketId);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtCd}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"sourceSystem\": \"GNOC\", \"externalTicketId\": \"{{runId}}-MAIN\", \"externalAlarmId\": \"A1\", \"alarmCode\": \"POWER_FAIL\", \"targetObject\": \"BTS_HN_01\", \"severity\": \"MAJOR\", \"title\": \"Mất nguồn BTS\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/alarms"
+          }
+        },
+        {
+          "name": "01.02 T04 giao A kèm hạn",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('WAITING_FT v2', () => pm.expect(j.status + ' v' + j.version).to.eql('WAITING_FT v2'));",
+                  "pm.test('Giao A, lượt 1, đúng hạn', () => {",
+                  "    pm.expect([j.ftUserId, j.assignmentNo]).to.eql([Number(pm.environment.get('idA')), 1]);",
+                  "    pm.expect(Date.parse(j.dueAt)).to.eql(Date.parse(pm.environment.get('futureDue')));",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.environment.set('ver', j.version);",
+                  "}",
+                  "setTimeout(() => {}, 1000); // chờ bộ ghi MOCK ghi xong push của bước này"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtCd}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"expectedVersion\":{{ver}},\"ftUserId\":{{idA}},\"dueAt\":\"{{futureDue}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tickets/{{mainId}}/assign"
+          }
+        },
+        {
+          "name": "01.03 T05 A trả việc",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('WAITING_CD v3', () => pm.expect(j.status + ' v' + j.version).to.eql('WAITING_CD v3'));",
+                  "pm.test('Chỉ ba trường', () => pm.expect(j).to.have.all.keys('ticketId', 'version', 'status'));",
+                  "if (pm.response.code === 200) {",
+                  "    pm.environment.set('ver', j.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"expectedVersion\":{{ver}},\"reason\":\"Ngoài địa bàn\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tickets/{{mainId}}/reject"
+          }
+        },
+        {
+          "name": "01.04 T04 giao B, bỏ dueAt",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('WAITING_FT v4', () => pm.expect(j.status + ' v' + j.version).to.eql('WAITING_FT v4'));",
+                  "pm.test('Giao B, lượt 2, giữ hạn cũ', () => {",
+                  "    pm.expect([j.ftUserId, j.assignmentNo]).to.eql([Number(pm.environment.get('idB')), 2]);",
+                  "    pm.expect(Date.parse(j.dueAt)).to.eql(Date.parse(pm.environment.get('futureDue')));",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.environment.set('ver', j.version);",
+                  "}",
+                  "setTimeout(() => {}, 1000); // chờ bộ ghi MOCK ghi xong push của bước này"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtCd}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"expectedVersion\":{{ver}},\"ftUserId\":{{idB}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tickets/{{mainId}}/assign"
+          }
+        },
+        {
+          "name": "01.05 T06 B nhận",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('IN_PROGRESS v5', () => pm.expect(j.status + ' v' + j.version).to.eql('IN_PROGRESS v5'));",
+                  "if (pm.response.code === 200) {",
+                  "    pm.environment.set('ver', j.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"expectedVersion\":{{ver}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tickets/{{mainId}}/accept"
+          }
+        },
+        {
+          "name": "01.06 T07 B tạm dừng",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('PAUSED v6', () => pm.expect(j.status + ' v' + j.version).to.eql('PAUSED v6'));",
+                  "if (pm.response.code === 200) {",
+                  "    pm.environment.set('ver', j.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"expectedVersion\":{{ver}},\"reason\":\"Chờ cấp điện\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tickets/{{mainId}}/pause"
+          }
+        },
+        {
+          "name": "01.07 T08 B tiếp tục",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('IN_PROGRESS v7', () => pm.expect(j.status + ' v' + j.version).to.eql('IN_PROGRESS v7'));",
+                  "if (pm.response.code === 200) {",
+                  "    pm.environment.set('ver', j.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"expectedVersion\":{{ver}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tickets/{{mainId}}/resume"
+          }
+        },
+        {
+          "name": "01.08 T10 B nộp chữ",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('PENDING_APPROVAL v8', () => pm.expect(j.status + ' v' + j.version).to.eql('PENDING_APPROVAL v8'));",
+                  "if (pm.response.code === 200) {",
+                  "    pm.environment.set('ver', j.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"expectedVersion\":{{ver}},\"description\":\"Nguồn ổn định\",\"imageKeys\":[]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tickets/{{mainId}}/complete"
+          }
+        },
+        {
+          "name": "01.09 T11 CD không duyệt, giao lại B",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('WAITING_FT v9', () => pm.expect(j.status + ' v' + j.version).to.eql('WAITING_FT v9'));",
+                  "pm.test('Lượt 3, có lý do làm lại', () => pm.expect([j.assignmentNo, j.lastReworkReason]).to.eql([3, 'Cần ảnh mới']));",
+                  "if (pm.response.code === 200) {",
+                  "    pm.environment.set('ver', j.version);",
+                  "}",
+                  "setTimeout(() => {}, 1000); // chờ bộ ghi MOCK ghi xong push của bước này"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtCd}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"expectedVersion\":{{ver}},\"decision\":\"not_ok\",\"reason\":\"Cần ảnh mới\",\"ftUserId\":{{idB}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tickets/{{mainId}}/approve"
+          }
+        },
+        {
+          "name": "01.10 T06 B nhận lại",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('IN_PROGRESS v10', () => pm.expect(j.status + ' v' + j.version).to.eql('IN_PROGRESS v10'));",
+                  "if (pm.response.code === 200) {",
+                  "    pm.environment.set('ver', j.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"expectedVersion\":{{ver}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tickets/{{mainId}}/accept"
+          }
+        },
+        {
+          "name": "01.10a T09 xin liên kết",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Một liên kết cho một ảnh JPEG', () => {",
+                  "    pm.expect(j.uploads).to.have.lengthOf(1);",
+                  "    pm.expect(j.uploads[0].headers['Content-Type']).to.eql('image/jpeg');",
+                  "    pm.expect(j.uploads[0].objectKey).to.match(/^tmp\\//);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.environment.set('tempKey', j.uploads[0].objectKey);",
+                  "    pm.environment.set('putUrl', j.uploads[0].putUrl);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"expectedVersion\":{{ver}},\"files\":[{\"contentType\":\"image/jpeg\",\"sizeBytes\":{{fileSize}}}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tickets/{{mainId}}/evidence-upload-urls"
+          }
+        },
+        {
+          "name": "01.10b PUT ảnh thật",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.environment.unset('putUrl');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "image/jpeg"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{putUrl}}",
+            "description": "No Auth, thân là file nhị phân sample.jpg. Không gửi JWT, không ghép baseUrl.",
+            "body": {
+              "mode": "file",
+              "file": {
+                "src": "sample.jpg"
+              }
+            }
+          }
+        },
+        {
+          "name": "01.10c T03 cấp link không tăng version",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('IN_PROGRESS v10', () => pm.expect(j.status + ' v' + j.version).to.eql('IN_PROGRESS v10'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/tickets/{{mainId}}"
+          }
+        },
+        {
+          "name": "01.11 T10 B nộp chỉ ảnh",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('PENDING_APPROVAL v11', () => pm.expect(j.status + ' v' + j.version).to.eql('PENDING_APPROVAL v11'));",
+                  "if (pm.response.code === 200) {",
+                  "    pm.environment.set('ver', j.version);",
+                  "}",
+                  "pm.environment.unset('tempKey');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"expectedVersion\":{{ver}},\"imageKeys\":[\"{{tempKey}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tickets/{{mainId}}/complete"
+          }
+        },
+        {
+          "name": "01.12 T11 CD duyệt",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('CLOSED v12', () => pm.expect(j.status + ' v' + j.version).to.eql('CLOSED v12'));",
+                  "pm.test('Có giờ đóng', () => pm.expect(j.closedAt).to.be.a('string'));",
+                  "if (pm.response.code === 200) {",
+                  "    pm.environment.set('ver', j.version);",
+                  "}",
+                  "setTimeout(() => {}, 1000); // chờ bộ ghi MOCK ghi xong push của bước này"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtCd}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"expectedVersion\":{{ver}},\"decision\":\"ok\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tickets/{{mainId}}/approve"
+          }
+        },
+        {
+          "name": "01.13 T03 CD đối chiếu",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('CLOSED v12', () => pm.expect(j.status + ' v' + j.version).to.eql('CLOSED v12'));",
+                  "",
+                  " pm.test('12 sự kiện đúng thứ tự, version 1 đến 12', () => {",
+                  "     pm.expect(j.events.map((e) => e.action)).to.eql([\"CREATED\", \"ASSIGNED\", \"FT_REJECTED\", \"ASSIGNED\", \"ACCEPTED\", \"PAUSED\", \"RESUMED\", \"COMPLETED\", \"REASSIGNED\", \"ACCEPTED\", \"COMPLETED\", \"APPROVED\"]);",
+                  "     pm.expect(j.events.map((e) => e.woVersion)).to.eql([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);",
+                  " });",
+                  " pm.test('Hai evidence, lượt 3 rồi 2, chỉ lượt 2 có lý do làm lại', () => {",
+                  "     pm.expect(j.evidences.map((e) => [e.assignmentNo, e.reworkReason, e.images.length])).to.eql([[3, null, 1], [2, 'Cần ảnh mới', 0]]);",
+                  "     pm.expect(j.evidences[0].images[0].errorCode).to.eql(null);",
+                  " });",
+                  " pm.test('Một alarm', () => pm.expect(j.alarms).to.have.lengthOf(1));",
+                  "if (pm.response.code === 200) {",
+                  "    pm.environment.set('getUrl', j.evidences[0].images[0].getUrl);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtCd}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/tickets/{{mainId}}"
+          }
+        },
+        {
+          "name": "01.14 GET ảnh, đối chiếu nội dung",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Đúng từng byte đã gửi', () => {",
+                  "    const bytes = new Uint8Array(pm.response.stream);",
+                  "    pm.expect(bytes.length).to.eql(Number(pm.environment.get('fileSize')));",
+                  "    const words = [];",
+                  "    bytes.forEach((b, i) => { words[i >>> 2] |= b << (24 - (i % 4) * 8); });",
+                  "    const hash = CryptoJS.SHA256(CryptoJS.lib.WordArray.create(words, bytes.length)).toString();",
+                  "    pm.expect(hash).to.eql(pm.environment.get('fileSha256'));",
+                  "});",
+                  "pm.environment.unset('getUrl');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{getUrl}}",
+            "description": "No Auth, dùng nguyên getUrl của T03."
+          }
+        },
+        {
+          "name": "01.15 T03 A hết quyền",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+                  "const j = pm.response.json();",
+                  "pm.test('Lỗi NOT_FOUND', () => {",
+                  "    pm.expect(j.code).to.eql('NOT_FOUND');",
+                  "    pm.expect(j.currentVersion).to.eql(null);",
+                  "    pm.expect(j.traceId).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/tickets/{{mainId}}"
+          }
+        },
+        {
+          "name": "01.16 T03 B vẫn đọc được",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('CLOSED v12', () => pm.expect(j.status + ' v' + j.version).to.eql('CLOSED v12'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/tickets/{{mainId}}"
+          }
+        },
+        {
+          "name": "01.17 N01 gửi lại, giữ nguyên WO",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('CLOSED v12', () => pm.expect(j.status + ' v' + j.version).to.eql('CLOSED v12'));",
+                  "pm.test('Cùng ticketId', () => pm.expect(j.ticketId).to.eql(Number(pm.environment.get('mainId'))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtCd}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"sourceSystem\": \"GNOC\", \"externalTicketId\": \"{{runId}}-MAIN\", \"externalAlarmId\": \"A1\", \"alarmCode\": \"POWER_FAIL\", \"targetObject\": \"BTS_HN_01\", \"severity\": \"MAJOR\", \"title\": \"Mất nguồn BTS\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/alarms"
+          }
+        },
+        {
+          "name": "01.18 T03 vẫn 12 sự kiện",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('CLOSED v12', () => pm.expect(j.status + ' v' + j.version).to.eql('CLOSED v12'));",
+                  "pm.test('Không thêm sự kiện, alarm', () => pm.expect([j.events.length, j.alarms.length]).to.eql([12, 1]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtCd}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/tickets/{{mainId}}"
+          }
+        },
+        {
+          "name": "01.19 A09 lịch sử của B",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('page')) { pm.environment.set('page', 0); }",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const items = (j && j.items) || [];",
+                  "const hit = items.find((x) => x.ticketId === Number(pm.environment.get('mainId')));",
+                  "const page = Number(pm.environment.get('page'));",
+                  "if (!hit && pm.response.code === 200 && (page + 1) * 20 < j.total && page < 60) {",
+                  "    pm.environment.set('page', page + 1);",
+                  "    pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "    pm.environment.unset('page');",
+                  "    pm.test('Có WO chính', () => pm.expect(hit, 'dòng cần tìm').to.be.an('object'));",
+                  "    if (hit) {",
+                  "        pm.test('Lượt 2 và 3, một lần bị trả', () => {",
+                  "            pm.expect(hit.attempts.map((a) => a.assignmentNo)).to.eql([2, 3]);",
+                  "            pm.expect([hit.reworkCount, hit.rejectionReason, hit.status]).to.eql([1, null, 'CLOSED']);",
+                  "            pm.expect(hit.processingSeconds).to.eql(hit.attempts[0].processingSeconds + hit.attempts[1].processingSeconds);",
+                  "        });",
+                  "    }",
+                  "}",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtCd}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/users/{{idB}}/history?from={{fromDate}}&to={{toDate}}&page={{page}}&size=20"
+          }
+        },
+        {
+          "name": "01.20 A09 lịch sử của A",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('page')) { pm.environment.set('page', 0); }",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const items = (j && j.items) || [];",
+                  "const hit = items.find((x) => x.ticketId === Number(pm.environment.get('mainId')));",
+                  "const page = Number(pm.environment.get('page'));",
+                  "if (!hit && pm.response.code === 200 && (page + 1) * 20 < j.total && page < 60) {",
+                  "    pm.environment.set('page', page + 1);",
+                  "    pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "    pm.environment.unset('page');",
+                  "    pm.test('Có WO chính', () => pm.expect(hit, 'dòng cần tìm').to.be.an('object'));",
+                  "    if (hit) {",
+                  "        pm.test('Một lượt từ chối', () => {",
+                  "            pm.expect(hit.attempts.map((a) => a.assignmentNo)).to.eql([1]);",
+                  "            pm.expect([hit.reworkCount, hit.rejectionReason, hit.processingSeconds]).to.eql([0, 'Ngoài địa bàn', null]);",
+                  "        });",
+                  "    }",
+                  "}",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtCd}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/users/{{idA}}/history?from={{fromDate}}&to={{toDate}}&page={{page}}&size=20"
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 Tạo tay và khóa chống lặp",
+      "description": "T01 với cùng manualKey.",
+      "item": [
+        {
+          "name": "02.01 T01 tạo WO",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "const j = pm.response.json();",
+                  "pm.test('WAITING_FT v2', () => pm.expect(j.status + ' v' + j.version).to.eql('WAITING_FT v2'));",
+                  "if (pm.response.code === 201) {",
+                  "    pm.environment.set('manualId', j.ticketId);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{manualKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtCd}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\":\"Tạo tay {{runId}}\",\"priority\":\"P2\",\"dueAt\":\"{{futureDue}}\",\"ftUserId\":{{idA}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tickets"
+          }
+        },
+        {
+          "name": "02.02 T01 gửi lại cùng khóa",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('WAITING_FT v2', () => pm.expect(j.status + ' v' + j.version).to.eql('WAITING_FT v2'));",
+                  "pm.test('Cùng ticketId', () => pm.expect(j.ticketId).to.eql(Number(pm.environment.get('manualId'))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{manualKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtCd}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\":\"Tạo tay {{runId}}\",\"priority\":\"P2\",\"dueAt\":\"{{futureDue}}\",\"ftUserId\":{{idA}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tickets"
+          }
+        },
+        {
+          "name": "02.03 T01 cùng khóa, đổi title",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "const j = pm.response.json();",
+                  "pm.test('Lỗi KEY_REUSED', () => {",
+                  "    pm.expect(j.code).to.eql('KEY_REUSED');",
+                  "    pm.expect(j.currentVersion).to.eql(null);",
+                  "    pm.expect(j.traceId).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{manualKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtCd}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\":\"Đổi tên {{runId}}\",\"priority\":\"P2\",\"dueAt\":\"{{futureDue}}\",\"ftUserId\":{{idA}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tickets"
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 CD từ chối",
+      "description": "WO bị CD từ chối thì đóng luôn, bản tin lặp không mở lại.",
+      "item": [
+        {
+          "name": "03.01 N01 tạo WO",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "const j = pm.response.json();",
+                  "pm.test('WAITING_CD v1', () => pm.expect(j.status + ' v' + j.version).to.eql('WAITING_CD v1'));",
+                  "if (pm.response.code === 201) {",
+                  "    pm.environment.set('rejId', j.ticketId);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtCd}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"sourceSystem\": \"GNOC\", \"externalTicketId\": \"{{runId}}-REJ\", \"externalAlarmId\": \"A1\", \"alarmCode\": \"POWER_FAIL\", \"targetObject\": \"BTS_HN_01\", \"severity\": \"MAJOR\", \"title\": \"Mất nguồn BTS\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/alarms"
+          }
+        },
+        {
+          "name": "03.02 T05 CD từ chối",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('REJECTED_BY_CD v2', () => pm.expect(j.status + ' v' + j.version).to.eql('REJECTED_BY_CD v2'));",
+                  "pm.test('Cùng ticketId', () => pm.expect(j.ticketId).to.eql(Number(pm.environment.get('rejId'))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtCd}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"expectedVersion\":1,\"reason\":\"Cảnh báo giả\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tickets/{{rejId}}/reject"
+          }
+        },
+        {
+          "name": "03.03 N01 gửi lại",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('REJECTED_BY_CD v2', () => pm.expect(j.status + ' v' + j.version).to.eql('REJECTED_BY_CD v2'));",
+                  "pm.test('Cùng ticketId', () => pm.expect(j.ticketId).to.eql(Number(pm.environment.get('rejId'))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtCd}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"sourceSystem\": \"GNOC\", \"externalTicketId\": \"{{runId}}-REJ\", \"externalAlarmId\": \"A1\", \"alarmCode\": \"POWER_FAIL\", \"targetObject\": \"BTS_HN_01\", \"severity\": \"MAJOR\", \"title\": \"Mất nguồn BTS\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/alarms"
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 Nâng ưu tiên",
+      "description": "Chỉ nâng, không hạ. Request cuối kiểm mã nguồn giữ số 0 đầu.",
+      "item": [
+        {
+          "name": "04.01 N01 A1 MAJOR",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "const j = pm.response.json();",
+                  "pm.test('WAITING_CD v1', () => pm.expect(j.status + ' v' + j.version).to.eql('WAITING_CD v1'));",
+                  "pm.test('Ưu tiên P2', () => pm.expect(j.priority).to.eql('P2'));",
+                  "if (pm.response.code === 201) {",
+                  "    pm.environment.set('prioId', j.ticketId);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtCd}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"sourceSystem\": \"GNOC\", \"externalTicketId\": \"{{runId}}-PRIO\", \"externalAlarmId\": \"A1\", \"alarmCode\": \"POWER_FAIL\", \"targetObject\": \"BTS_HN_01\", \"severity\": \"MAJOR\", \"title\": \"Mất nguồn BTS\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/alarms"
+          }
+        },
+        {
+          "name": "04.02 N01 A2 CRITICAL",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('WAITING_CD v2', () => pm.expect(j.status + ' v' + j.version).to.eql('WAITING_CD v2'));",
+                  "pm.test('Ưu tiên P1', () => pm.expect(j.priority).to.eql('P1'));",
+                  "pm.test('Cùng ticketId', () => pm.expect(j.ticketId).to.eql(Number(pm.environment.get('prioId'))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtCd}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"sourceSystem\": \"GNOC\", \"externalTicketId\": \"{{runId}}-PRIO\", \"externalAlarmId\": \"A2\", \"alarmCode\": \"POWER_FAIL\", \"targetObject\": \"BTS_HN_01\", \"severity\": \"CRITICAL\", \"title\": \"Mất nguồn BTS\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/alarms"
+          }
+        },
+        {
+          "name": "04.03 N01 lặp A2",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('WAITING_CD v2', () => pm.expect(j.status + ' v' + j.version).to.eql('WAITING_CD v2'));",
+                  "pm.test('Ưu tiên P1', () => pm.expect(j.priority).to.eql('P1'));",
+                  "pm.test('Cùng ticketId', () => pm.expect(j.ticketId).to.eql(Number(pm.environment.get('prioId'))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtCd}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"sourceSystem\": \"GNOC\", \"externalTicketId\": \"{{runId}}-PRIO\", \"externalAlarmId\": \"A2\", \"alarmCode\": \"POWER_FAIL\", \"targetObject\": \"BTS_HN_01\", \"severity\": \"CRITICAL\", \"title\": \"Mất nguồn BTS\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/alarms"
+          }
+        },
+        {
+          "name": "04.04 N01 A3 WARNING",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('WAITING_CD v3', () => pm.expect(j.status + ' v' + j.version).to.eql('WAITING_CD v3'));",
+                  "pm.test('Ưu tiên P1', () => pm.expect(j.priority).to.eql('P1'));",
+                  "pm.test('Cùng ticketId', () => pm.expect(j.ticketId).to.eql(Number(pm.environment.get('prioId'))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtCd}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"sourceSystem\": \"GNOC\", \"externalTicketId\": \"{{runId}}-PRIO\", \"externalAlarmId\": \"A3\", \"alarmCode\": \"POWER_FAIL\", \"targetObject\": \"BTS_HN_01\", \"severity\": \"WARNING\", \"title\": \"Mất nguồn BTS\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/alarms"
+          }
+        },
+        {
+          "name": "04.05 N01 mã nguồn 00042",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "const j = pm.response.json();",
+                  "pm.test('WAITING_CD v1', () => pm.expect(j.status + ' v' + j.version).to.eql('WAITING_CD v1'));",
+                  "pm.test('Giữ số 0 đầu', () => pm.expect([j.externalTicketId, j.sourceSystem]).to.eql(['00042', pm.environment.get('runId')]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtCd}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"sourceSystem\": \"{{runId}}\", \"externalTicketId\": \"00042\", \"externalAlarmId\": \"A1\", \"alarmCode\": \"POWER_FAIL\", \"targetObject\": \"BTS_HN_01\", \"severity\": \"MINOR\", \"title\": \"Mất nguồn BTS\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/alarms"
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 Lịch định kỳ",
+      "description": "Cần server bật lịch. 05.08 chờ mốc 5 phút thật, hỏi mỗi 10 giây, tối đa 40 lần.",
+      "item": [
+        {
+          "name": "05.01 L02 tạo lịch",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Sát mốc 5 phút thì chờ qua mốc, để lịch chưa kịp chạy trước khi 05.03 tắt nó.",
+                  "const left = 300000 - (Date.now() % 300000);",
+                  "if (left < 15000) { setTimeout(() => {}, left + 500); }",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "const j = pm.response.json();",
+                  "pm.test('v1, bật, mốc 5 phút sau giờ hiện tại', () => {",
+                  "    pm.expect([j.version, j.isActive]).to.eql([1, true]);",
+                  "    pm.expect(Date.parse(j.nextRunAt) % 300000).to.eql(0);",
+                  "});",
+                  "if (pm.response.code === 201) {",
+                  "    pm.environment.set('scheduleId', j.id);",
+                  "    pm.environment.set('scheduleVersion', j.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\":\"Lịch {{runId}}\",\"priority\":\"P3\",\"ftUserId\":{{idA}},\"durationMinutes\":60,\"cronExpr\":\"0 */5 * * * *\",\"isActive\":true}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/schedules"
+          }
+        },
+        {
+          "name": "05.02 L01 có lịch vừa tạo",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('page')) { pm.environment.set('page', 0); }",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const items = (j && j.items) || [];",
+                  "const hit = items.find((x) => x.id === Number(pm.environment.get('scheduleId')));",
+                  "const page = Number(pm.environment.get('page'));",
+                  "if (!hit && pm.response.code === 200 && (page + 1) * 100 < j.total && page < 60) {",
+                  "    pm.environment.set('page', page + 1);",
+                  "    pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "    pm.environment.unset('page');",
+                  "    pm.test('Có lịch', () => pm.expect(hit, 'dòng cần tìm').to.be.an('object'));",
+                  "    if (hit) {",
+                  "        pm.test('Đang bật', () => pm.expect([hit.version, hit.isActive]).to.eql([1, true]));",
+                  "    }",
+                  "}",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/schedules?page={{page}}&size=100"
+          }
+        },
+        {
+          "name": "05.03 L03 tắt lịch",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('v2, tắt', () => {",
+                  "    pm.expect([j.version, j.isActive]).to.eql([2, false]);",
+                  "    pm.expect(j.nextRunAt).to.eql(null);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.environment.set('scheduleVersion', j.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"expectedVersion\":{{scheduleVersion}},\"isActive\":false}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/schedules/{{scheduleId}}"
+          }
+        },
+        {
+          "name": "05.04 L04 chạy ngay khi lịch tắt",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "const j = pm.response.json();",
+                  "pm.test('WAITING_FT v2', () => pm.expect(j.status + ' v' + j.version).to.eql('WAITING_FT v2'));",
+                  "",
+                  " pm.test('Giao thẳng A, không có mốc lịch, hạn 60 phút', () => {",
+                  "     pm.expect([j.source, j.scheduleId, j.scheduledAt, j.ftUserId]).to.eql(['SCHEDULED', Number(pm.environment.get('scheduleId')), null, Number(pm.environment.get('idA'))]);",
+                  "     pm.expect(Date.parse(j.dueAt) - Date.parse(j.createdAt)).to.eql(60 * 60 * 1000);",
+                  " });",
+                  "if (pm.response.code === 201) {",
+                  "    pm.environment.set('runNowId', j.ticketId);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{runKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/schedules/{{scheduleId}}/run-now"
+          }
+        },
+        {
+          "name": "05.05 L04 gửi lại cùng khóa",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('WAITING_FT v2', () => pm.expect(j.status + ' v' + j.version).to.eql('WAITING_FT v2'));",
+                  "pm.test('Cùng ticketId', () => pm.expect(j.ticketId).to.eql(Number(pm.environment.get('runNowId'))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "{{runKey}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/schedules/{{scheduleId}}/run-now"
+          }
+        },
+        {
+          "name": "05.06 L01 chạy ngay không đổi lịch",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('page')) { pm.environment.set('page', 0); }",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const items = (j && j.items) || [];",
+                  "const hit = items.find((x) => x.id === Number(pm.environment.get('scheduleId')));",
+                  "const page = Number(pm.environment.get('page'));",
+                  "if (!hit && pm.response.code === 200 && (page + 1) * 100 < j.total && page < 60) {",
+                  "    pm.environment.set('page', page + 1);",
+                  "    pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "    pm.environment.unset('page');",
+                  "    pm.test('Có lịch', () => pm.expect(hit, 'dòng cần tìm').to.be.an('object'));",
+                  "    if (hit) {",
+                  "        pm.test('Vẫn v2, tắt', () => pm.expect([hit.version, hit.isActive, hit.nextRunAt]).to.eql([2, false, null]));",
+                  "    }",
+                  "}",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/schedules?page={{page}}&size=100"
+          }
+        },
+        {
+          "name": "05.07 L03 bật lịch",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('v3, bật', () => {",
+                  "    pm.expect([j.version, j.isActive]).to.eql([3, true]);",
+                  "    pm.expect(Date.parse(j.nextRunAt)).to.be.above(Date.now());",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.environment.set('scheduleVersion', j.version);",
+                  "    pm.environment.set('slot', j.nextRunAt);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"expectedVersion\":{{scheduleVersion}},\"isActive\":true}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/schedules/{{scheduleId}}"
+          }
+        },
+        {
+          "name": "05.08 T02 chờ WO của mốc thật",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const polls = Number(pm.environment.get('polls') || 0) + 1;",
+                  "pm.environment.set('polls', polls);",
+                  "if (polls > 1) { setTimeout(() => {}, 10000); }",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const mine = ((j && j.items) || []).filter((w) => w.scheduleId === Number(pm.environment.get('scheduleId')));",
+                  "const bySlot = mine.filter((w) => w.scheduledAt !== null);",
+                  "if (bySlot.length === 0 && pm.response.code === 200 && Number(pm.environment.get('polls')) < 40) {",
+                  "    pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "    pm.environment.unset('polls');",
+                  "    pm.test('Một WO chạy ngay và một WO đúng lịch', () => {",
+                  "        pm.expect(mine).to.have.lengthOf(2);",
+                  "        pm.expect(bySlot).to.have.lengthOf(1);",
+                  "        pm.expect(mine.map((w) => w.ticketId)).to.include(Number(pm.environment.get('runNowId')));",
+                  "    });",
+                  "    pm.test('WO đúng lịch: WAITING_FT v2, đúng mốc, hạn 60 phút', () => {",
+                  "        const w = bySlot[0];",
+                  "        pm.expect([w.status, w.version, w.ftUserId]).to.eql(['WAITING_FT', 2, Number(pm.environment.get('idA'))]);",
+                  "        pm.expect(Date.parse(w.scheduledAt)).to.eql(Date.parse(pm.environment.get('slot')));",
+                  "        pm.expect(Date.parse(w.dueAt) - Date.parse(w.createdAt)).to.eql(60 * 60 * 1000);",
+                  "    });",
+                  "    if (bySlot.length > 0) { pm.environment.set('slotId', bySlot[0].ticketId); }",
+                  "}",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/tickets?source=SCHEDULED&ftUserId={{idA}}&sort=createdAt,desc&page=0&size=100"
+          }
+        },
+        {
+          "name": "05.09 L01 lịch tự tăng version",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('page')) { pm.environment.set('page', 0); }",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const items = (j && j.items) || [];",
+                  "const hit = items.find((x) => x.id === Number(pm.environment.get('scheduleId')));",
+                  "const page = Number(pm.environment.get('page'));",
+                  "if (!hit && pm.response.code === 200 && (page + 1) * 100 < j.total && page < 60) {",
+                  "    pm.environment.set('page', page + 1);",
+                  "    pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "    pm.environment.unset('page');",
+                  "    pm.test('Có lịch', () => pm.expect(hit, 'dòng cần tìm').to.be.an('object'));",
+                  "    if (hit) {",
+                  "        pm.test('v4, đã chuyển sang mốc sau', () => {",
+                  "            pm.expect([hit.version, hit.isActive]).to.eql([4, true]);",
+                  "            pm.expect(Date.parse(hit.nextRunAt)).to.be.above(Date.parse(pm.environment.get('slot')));",
+                  "        });",
+                  "        pm.environment.set('scheduleVersion', hit.version);",
+                  "    }",
+                  "}",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/schedules?page={{page}}&size=100"
+          }
+        },
+        {
+          "name": "05.10 L03 tắt lịch thử",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('v5, tắt', () => {",
+                  "    pm.expect([j.version, j.isActive]).to.eql([5, false]);",
+                  "    pm.expect(j.nextRunAt).to.eql(null);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.environment.set('scheduleVersion', j.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"expectedVersion\":{{scheduleVersion}},\"isActive\":false}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/schedules/{{scheduleId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 Quyền truy cập",
+      "description": "FT C là tài khoản thử của riêng lượt này. Hợp đồng không có API tắt tài khoản nên C còn lại sau lượt chạy.",
+      "item": [
+        {
+          "name": "06.01 A04 tạo FT C",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "const j = pm.response.json();",
+                  "pm.test('FT đang hoạt động, không lộ mật khẩu', () => {",
+                  "    pm.expect([j.username, j.role, j.isActive]).to.eql([pm.environment.get('cUser'), 'FT', true]);",
+                  "    pm.expect(pm.response.text()).to.not.include(pm.environment.get('cPwd'));",
+                  "});",
+                  "if (pm.response.code === 201) {",
+                  "    pm.environment.set('idC', j.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"username\":\"{{cUser}}\",\"fullName\":\"FT C {{runId}}\",\"role\":\"FT\",\"password\":\"{{cPwd}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/users"
+          }
+        },
+        {
+          "name": "06.02 A04 trùng tên",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "const j = pm.response.json();",
+                  "pm.test('Lỗi USERNAME_TAKEN', () => {",
+                  "    pm.expect(j.code).to.eql('USERNAME_TAKEN');",
+                  "    pm.expect(j.currentVersion).to.eql(null);",
+                  "    pm.expect(j.traceId).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"username\":\"{{cUser}}\",\"fullName\":\"FT C {{runId}}\",\"role\":\"FT\",\"password\":\"{{cPwd}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/users"
+          }
+        },
+        {
+          "name": "06.03 A01 FT C",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Đúng vai FT', () => pm.expect(j.user.role).to.eql('FT'));",
+                  "if (pm.response.code === 200) {",
+                  "    pm.environment.set('jwtC', j.accessToken);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"username\": \"{{cUser}}\", \"password\": \"{{cPwd}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/auth/login"
+          }
+        },
+        {
+          "name": "06.04 A05 FT C đăng ký máy",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('seqC', Number(pm.environment.get('seqC')) + 1); // lưu số mới trước khi gửi"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Đúng máy, có bindingId, không lộ token', () => {",
+                  "    pm.expect(j.deviceId).to.eql(pm.environment.get('installC'));",
+                  "    pm.expect(j.isActive).to.eql(true);",
+                  "    pm.expect(j.bindingId).to.be.a('string').and.not.empty;",
+                  "    pm.expect(j).to.not.have.any.keys('pushToken', 'registrationSeq');",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.environment.set('rowC', j.id);",
+                  "    pm.environment.set('bindingC', j.bindingId);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtC}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"deviceId\":\"{{installC}}\",\"deviceName\":\"Fixture C\",\"platform\":\"ANDROID\",\"pushToken\":\"mock-c-{{runId}}\",\"registrationSeq\":{{seqC}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/devices"
+          }
+        },
+        {
+          "name": "06.05 A06 máy của C",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('page')) { pm.environment.set('page', 0); }",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const items = (j && j.items) || [];",
+                  "const hit = items.find((x) => x.id === Number(pm.environment.get('rowC')));",
+                  "const page = Number(pm.environment.get('page'));",
+                  "if (!hit && pm.response.code === 200 && (page + 1) * 100 < j.total && page < 60) {",
+                  "    pm.environment.set('page', page + 1);",
+                  "    pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "    pm.environment.unset('page');",
+                  "    pm.test('Có dòng máy trong danh sách', () => pm.expect(hit, 'dòng cần tìm').to.be.an('object'));",
+                  "    if (hit) {",
+                  "        pm.test('Máy đang bật, không lộ bindingId', () => {",
+                  "            pm.expect([hit.isActive, hit.hasPushToken]).to.eql([true, true]);",
+                  "            pm.expect(hit).to.not.have.any.keys('bindingId', 'pushToken', 'registrationSeq');",
+                  "        });",
+                  "    }",
+                  "}",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/users/{{idC}}/devices?page={{page}}&size=100"
+          }
+        },
+        {
+          "name": "06.06 A08 gửi thử máy C",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 202', () => pm.response.to.have.status(202));",
+                  "const j = pm.response.json();",
+                  "pm.test('MOCK RECORDED', () => pm.expect(j).to.eql({ mode: 'MOCK', result: 'RECORDED', deviceId: pm.environment.get('installC') }));",
+                  "setTimeout(() => {}, 1000); // chờ bộ ghi MOCK ghi xong push của bước này"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/devices/{{rowC}}/test-push"
+          }
+        },
+        {
+          "name": "06.07 A07 gỡ máy C",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/devices/{{rowC}}"
+          }
+        },
+        {
+          "name": "06.08 A08 máy đã gỡ",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "const j = pm.response.json();",
+                  "pm.test('Lỗi DEVICE_UNAVAILABLE', () => {",
+                  "    pm.expect(j.code).to.eql('DEVICE_UNAVAILABLE');",
+                  "    pm.expect(j.currentVersion).to.eql(null);",
+                  "    pm.expect(j.traceId).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/devices/{{rowC}}/test-push"
+          }
+        },
+        {
+          "name": "06.09 A02 C gửi cặp cũ",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtC}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"deviceId\":\"{{installC}}\",\"bindingId\":\"{{bindingC}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/auth/logout"
+          }
+        },
+        {
+          "name": "06.10 A06 máy C đã gỡ",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('page')) { pm.environment.set('page', 0); }",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const items = (j && j.items) || [];",
+                  "const hit = items.find((x) => x.id === Number(pm.environment.get('rowC')));",
+                  "const page = Number(pm.environment.get('page'));",
+                  "if (!hit && pm.response.code === 200 && (page + 1) * 100 < j.total && page < 60) {",
+                  "    pm.environment.set('page', page + 1);",
+                  "    pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "    pm.environment.unset('page');",
+                  "    pm.test('Có dòng máy trong danh sách', () => pm.expect(hit, 'dòng cần tìm').to.be.an('object'));",
+                  "    if (hit) {",
+                  "        pm.test('Máy đã gỡ, không lộ bindingId', () => {",
+                  "            pm.expect([hit.isActive, hit.hasPushToken]).to.eql([false, false]);",
+                  "            pm.expect(hit).to.not.have.any.keys('bindingId', 'pushToken', 'registrationSeq');",
+                  "        });",
+                  "    }",
+                  "}",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/users/{{idC}}/devices?page={{page}}&size=100"
+          }
+        },
+        {
+          "name": "06.11 T02 JWT sai",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "const j = pm.response.json();",
+                  "pm.test('Lỗi UNAUTHENTICATED', () => {",
+                  "    pm.expect(j.code).to.eql('UNAUTHENTICATED');",
+                  "    pm.expect(j.currentVersion).to.eql(null);",
+                  "    pm.expect(j.traceId).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "khong-phai-jwt",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/tickets?page=0&size=1"
+          }
+        },
+        {
+          "name": "06.12 T02 thiếu JWT",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "const j = pm.response.json();",
+                  "pm.test('Lỗi UNAUTHENTICATED', () => {",
+                  "    pm.expect(j.code).to.eql('UNAUTHENTICATED');",
+                  "    pm.expect(j.currentVersion).to.eql(null);",
+                  "    pm.expect(j.traceId).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{baseUrl}}/tickets?page=0&size=1"
+          }
+        },
+        {
+          "name": "06.13 D01 FT sai vai",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "const j = pm.response.json();",
+                  "pm.test('Lỗi FORBIDDEN', () => {",
+                  "    pm.expect(j.code).to.eql('FORBIDDEN');",
+                  "    pm.expect(j.currentVersion).to.eql(null);",
+                  "    pm.expect(j.traceId).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtC}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/dashboard/summary"
+          }
+        },
+        {
+          "name": "06.14 A06 CD sai vai",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "const j = pm.response.json();",
+                  "pm.test('Lỗi FORBIDDEN', () => {",
+                  "    pm.expect(j.code).to.eql('FORBIDDEN');",
+                  "    pm.expect(j.currentVersion).to.eql(null);",
+                  "    pm.expect(j.traceId).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtCd}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/users/{{idC}}/devices"
+          }
+        },
+        {
+          "name": "06.15 T03 C không phải người nhận",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+                  "const j = pm.response.json();",
+                  "pm.test('Lỗi NOT_FOUND', () => {",
+                  "    pm.expect(j.code).to.eql('NOT_FOUND');",
+                  "    pm.expect(j.currentVersion).to.eql(null);",
+                  "    pm.expect(j.traceId).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtC}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/tickets/{{mainId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 Thống kê",
+      "description": "Đọc D01, đếm từng nhóm bằng T02, đọc lại D01. Nếu dữ liệu đổi giữa chừng thì làm lại, tối đa 3 lần.",
+      "item": [
+        {
+          "name": "07.01 D01 đọc trước",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "if (pm.response.code === 200) {",
+                  "    pm.environment.set('sum', JSON.stringify(j));",
+                  "    pm.environment.set('sumIndex', 0);",
+                  "    pm.environment.set('sumCounts', '{}');",
+                  "    pm.environment.set('sumTry', Number(pm.environment.get('sumTry') || 0) + 1);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtCd}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/dashboard/summary"
+          }
+        },
+        {
+          "name": "07.02 T02 đếm từng nhóm",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const groups = [[\"total\", \"\"], [\"byStatus.WAITING_CD\", \"status=WAITING_CD\"], [\"byStatus.WAITING_FT\", \"status=WAITING_FT\"], [\"byStatus.IN_PROGRESS\", \"status=IN_PROGRESS\"], [\"byStatus.PAUSED\", \"status=PAUSED\"], [\"byStatus.PENDING_APPROVAL\", \"status=PENDING_APPROVAL\"], [\"byStatus.CLOSED\", \"status=CLOSED\"], [\"byStatus.REJECTED_BY_CD\", \"status=REJECTED_BY_CD\"], [\"byPriority.P1\", \"priority=P1\"], [\"byPriority.P2\", \"priority=P2\"], [\"byPriority.P3\", \"priority=P3\"], [\"byPriority.P4\", \"priority=P4\"], [\"bySource.ALARM\", \"source=ALARM\"], [\"bySource.MANUAL\", \"source=MANUAL\"], [\"bySource.SCHEDULED\", \"source=SCHEDULED\"], [\"overdue\", \"overdue=true\"]];",
+                  "pm.environment.set('sumQuery', groups[Number(pm.environment.get('sumIndex'))][1]);",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const groups = [\"total\", \"byStatus.WAITING_CD\", \"byStatus.WAITING_FT\", \"byStatus.IN_PROGRESS\", \"byStatus.PAUSED\", \"byStatus.PENDING_APPROVAL\", \"byStatus.CLOSED\", \"byStatus.REJECTED_BY_CD\", \"byPriority.P1\", \"byPriority.P2\", \"byPriority.P3\", \"byPriority.P4\", \"bySource.ALARM\", \"bySource.MANUAL\", \"bySource.SCHEDULED\", \"overdue\"];",
+                  "const at = Number(pm.environment.get('sumIndex'));",
+                  "if (pm.response.code === 200) {",
+                  "    const counts = JSON.parse(pm.environment.get('sumCounts'));",
+                  "    counts[groups[at]] = j.total;",
+                  "    pm.environment.set('sumCounts', JSON.stringify(counts));",
+                  "    if (at + 1 < groups.length) {",
+                  "        pm.environment.set('sumIndex', at + 1);",
+                  "        pm.execution.setNextRequest(pm.info.requestName);",
+                  "    }",
+                  "}",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtCd}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/tickets?page=0&size=1&{{sumQuery}}"
+          }
+        },
+        {
+          "name": "07.03 D01 đọc lại và so",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const before = JSON.parse(pm.environment.get('sum'));",
+                  "const stable = JSON.stringify(j) === JSON.stringify(before);",
+                  "if (!stable && pm.response.code === 200 && Number(pm.environment.get('sumTry')) < 3) {",
+                  "    pm.execution.setNextRequest('07.01 D01 đọc trước');",
+                  "} else {",
+                  "    pm.test('Dữ liệu ổn định trong lúc đếm', () => pm.expect(stable).to.eql(true));",
+                  "    pm.test('D01 khớp T02 ở cả 16 số đếm', () => {",
+                  "        const d01 = { total: j.total, overdue: j.overdue };",
+                  "        ['byStatus', 'byPriority', 'bySource'].forEach((g) => Object.keys(j[g]).forEach((k) => { d01[g + '.' + k] = j[g][k]; }));",
+                  "        pm.expect(JSON.parse(pm.environment.get('sumCounts'))).to.eql(d01);",
+                  "    });",
+                  "    pm.test('cdQueue và tổng từng nhóm', () => {",
+                  "        pm.expect(j.cdQueue).to.eql(j.byStatus.WAITING_CD + j.byStatus.PENDING_APPROVAL);",
+                  "        ['byStatus', 'byPriority', 'bySource'].forEach((g) => pm.expect(Object.values(j[g]).reduce((a, b) => a + b, 0)).to.eql(j.total));",
+                  "    });",
+                  "    ['sum', 'sumIndex', 'sumCounts', 'sumTry', 'sumQuery'].forEach((k) => pm.environment.unset(k));",
+                  "}",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtCd}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/dashboard/summary"
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 Thứ tự đăng ký máy",
+      "description": "Máy X dùng riêng cho folder này. Số đăng ký 10, 12, 11, 12 là dữ liệu của ca thử.",
+      "item": [
+        {
+          "name": "08.01 A05 A đăng ký số 10",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Đúng máy, có bindingId, không lộ token', () => {",
+                  "    pm.expect(j.deviceId).to.eql(pm.environment.get('installX'));",
+                  "    pm.expect(j.isActive).to.eql(true);",
+                  "    pm.expect(j.bindingId).to.be.a('string').and.not.empty;",
+                  "    pm.expect(j).to.not.have.any.keys('pushToken', 'registrationSeq');",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.environment.set('rowX', j.id);",
+                  "    pm.environment.set('bindingX', j.bindingId);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"deviceId\":\"{{installX}}\",\"deviceName\":\"Máy X\",\"platform\":\"ANDROID\",\"pushToken\":\"mock-xa-{{runId}}\",\"registrationSeq\":10}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/devices"
+          }
+        },
+        {
+          "name": "08.02 A05 B đăng ký số 12",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Đúng máy, có bindingId, không lộ token', () => {",
+                  "    pm.expect(j.deviceId).to.eql(pm.environment.get('installX'));",
+                  "    pm.expect(j.isActive).to.eql(true);",
+                  "    pm.expect(j.bindingId).to.be.a('string').and.not.empty;",
+                  "    pm.expect(j).to.not.have.any.keys('pushToken', 'registrationSeq');",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.environment.set('rowX', j.id);",
+                  "    pm.environment.set('bindingXB', j.bindingId);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"deviceId\":\"{{installX}}\",\"deviceName\":\"Máy X\",\"platform\":\"ANDROID\",\"pushToken\":\"mock-xb-{{runId}}\",\"registrationSeq\":12}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/devices"
+          }
+        },
+        {
+          "name": "08.03 A05 A số 11 tới muộn",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "const j = pm.response.json();",
+                  "pm.test('Lỗi STALE_DEVICE_REGISTRATION', () => {",
+                  "    pm.expect(j.code).to.eql('STALE_DEVICE_REGISTRATION');",
+                  "    pm.expect(j.currentVersion).to.eql(null);",
+                  "    pm.expect(j.traceId).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"deviceId\":\"{{installX}}\",\"deviceName\":\"Máy X\",\"platform\":\"ANDROID\",\"pushToken\":\"mock-xa-{{runId}}\",\"registrationSeq\":11}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/devices"
+          }
+        },
+        {
+          "name": "08.04 A05 B phát lại số 12",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "const j = pm.response.json();",
+                  "pm.test('Lỗi STALE_DEVICE_REGISTRATION', () => {",
+                  "    pm.expect(j.code).to.eql('STALE_DEVICE_REGISTRATION');",
+                  "    pm.expect(j.currentVersion).to.eql(null);",
+                  "    pm.expect(j.traceId).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"deviceId\":\"{{installX}}\",\"deviceName\":\"Máy X\",\"platform\":\"ANDROID\",\"pushToken\":\"mock-xb-{{runId}}\",\"registrationSeq\":12}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/devices"
+          }
+        },
+        {
+          "name": "08.05 A02 A logout bằng cặp số 10",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"deviceId\":\"{{installX}}\",\"bindingId\":\"{{bindingX}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/auth/logout"
+          }
+        },
+        {
+          "name": "08.06 A06 X vẫn của B",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('page')) { pm.environment.set('page', 0); }",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const items = (j && j.items) || [];",
+                  "const hit = items.find((x) => x.id === Number(pm.environment.get('rowX')));",
+                  "const page = Number(pm.environment.get('page'));",
+                  "if (!hit && pm.response.code === 200 && (page + 1) * 100 < j.total && page < 60) {",
+                  "    pm.environment.set('page', page + 1);",
+                  "    pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "    pm.environment.unset('page');",
+                  "    pm.test('Có dòng máy trong danh sách', () => pm.expect(hit, 'dòng cần tìm').to.be.an('object'));",
+                  "    if (hit) {",
+                  "        pm.test('Máy đang bật, không lộ bindingId', () => {",
+                  "            pm.expect([hit.isActive, hit.hasPushToken]).to.eql([true, true]);",
+                  "            pm.expect(hit).to.not.have.any.keys('bindingId', 'pushToken', 'registrationSeq');",
+                  "        });",
+                  "    }",
+                  "}",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/users/{{idB}}/devices?page={{page}}&size=100"
+          }
+        },
+        {
+          "name": "08.07 A07 gỡ máy X",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/devices/{{rowX}}"
+          }
+        },
+        {
+          "name": "08.08 A06 X đã gỡ",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('page')) { pm.environment.set('page', 0); }",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const items = (j && j.items) || [];",
+                  "const hit = items.find((x) => x.id === Number(pm.environment.get('rowX')));",
+                  "const page = Number(pm.environment.get('page'));",
+                  "if (!hit && pm.response.code === 200 && (page + 1) * 100 < j.total && page < 60) {",
+                  "    pm.environment.set('page', page + 1);",
+                  "    pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "    pm.environment.unset('page');",
+                  "    pm.test('Có dòng máy trong danh sách', () => pm.expect(hit, 'dòng cần tìm').to.be.an('object'));",
+                  "    if (hit) {",
+                  "        pm.test('Máy đã gỡ, không lộ bindingId', () => {",
+                  "            pm.expect([hit.isActive, hit.hasPushToken]).to.eql([false, false]);",
+                  "            pm.expect(hit).to.not.have.any.keys('bindingId', 'pushToken', 'registrationSeq');",
+                  "        });",
+                  "    }",
+                  "}",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/users/{{idB}}/devices?page={{page}}&size=100"
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 Alarm chen giữa PUT",
+      "description": "WO riêng, không dùng WO của folder 01. Các request cuối dọn máy thử và phiên.",
+      "item": [
+        {
+          "name": "09.01 N01 tạo WO",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "const j = pm.response.json();",
+                  "pm.test('WAITING_CD v1', () => pm.expect(j.status + ' v' + j.version).to.eql('WAITING_CD v1'));",
+                  "if (pm.response.code === 201) {",
+                  "    pm.environment.set('altId', j.ticketId);",
+                  "    pm.environment.set('altVer', j.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtCd}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"sourceSystem\": \"GNOC\", \"externalTicketId\": \"{{runId}}-PUT\", \"externalAlarmId\": \"A1\", \"alarmCode\": \"POWER_FAIL\", \"targetObject\": \"BTS_HN_01\", \"severity\": \"MAJOR\", \"title\": \"Mất nguồn BTS\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/alarms"
+          }
+        },
+        {
+          "name": "09.02 T04 giao B kèm hạn",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('WAITING_FT v2', () => pm.expect(j.status + ' v' + j.version).to.eql('WAITING_FT v2'));",
+                  "if (pm.response.code === 200) {",
+                  "    pm.environment.set('altVer', j.version);",
+                  "}",
+                  "setTimeout(() => {}, 1000); // chờ bộ ghi MOCK ghi xong push của bước này"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtCd}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"expectedVersion\":{{altVer}},\"ftUserId\":{{idB}},\"dueAt\":\"{{futureDue}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tickets/{{altId}}/assign"
+          }
+        },
+        {
+          "name": "09.03 T06 B nhận",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('IN_PROGRESS v3', () => pm.expect(j.status + ' v' + j.version).to.eql('IN_PROGRESS v3'));",
+                  "if (pm.response.code === 200) {",
+                  "    pm.environment.set('altVer', j.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"expectedVersion\":{{altVer}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tickets/{{altId}}/accept"
+          }
+        },
+        {
+          "name": "09.04 T09 xin liên kết",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Một liên kết cho một ảnh JPEG', () => {",
+                  "    pm.expect(j.uploads).to.have.lengthOf(1);",
+                  "    pm.expect(j.uploads[0].headers['Content-Type']).to.eql('image/jpeg');",
+                  "    pm.expect(j.uploads[0].objectKey).to.match(/^tmp\\//);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.environment.set('tempKey', j.uploads[0].objectKey);",
+                  "    pm.environment.set('putUrl', j.uploads[0].putUrl);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"expectedVersion\":{{altVer}},\"files\":[{\"contentType\":\"image/jpeg\",\"sizeBytes\":{{fileSize}}}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tickets/{{altId}}/evidence-upload-urls"
+          }
+        },
+        {
+          "name": "09.05 PUT ảnh",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.environment.unset('putUrl');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "image/jpeg"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{putUrl}}",
+            "description": "No Auth, thân là file nhị phân sample.jpg. Không gửi JWT, không ghép baseUrl.",
+            "body": {
+              "mode": "file",
+              "file": {
+                "src": "sample.jpg"
+              }
+            }
+          }
+        },
+        {
+          "name": "09.06 N01 alarm mới chen vào",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('IN_PROGRESS v4', () => pm.expect(j.status + ' v' + j.version).to.eql('IN_PROGRESS v4'));",
+                  "pm.test('Cùng ticketId', () => pm.expect(j.ticketId).to.eql(Number(pm.environment.get('altId'))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtCd}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"sourceSystem\": \"GNOC\", \"externalTicketId\": \"{{runId}}-PUT\", \"externalAlarmId\": \"A2\", \"alarmCode\": \"POWER_FAIL\", \"targetObject\": \"BTS_HN_01\", \"severity\": \"MINOR\", \"title\": \"Mất nguồn BTS\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/alarms"
+          }
+        },
+        {
+          "name": "09.07 T10 bằng version cũ",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "const j = pm.response.json();",
+                  "pm.test('Lỗi VERSION_CONFLICT', () => {",
+                  "    pm.expect(j.code).to.eql('VERSION_CONFLICT');",
+                  "    pm.expect(j.currentVersion).to.eql(4);",
+                  "    pm.expect(j.traceId).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"expectedVersion\":{{altVer}},\"imageKeys\":[\"{{tempKey}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tickets/{{altId}}/complete"
+          }
+        },
+        {
+          "name": "09.08 T03 B đọc lại",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('IN_PROGRESS v4', () => pm.expect(j.status + ' v' + j.version).to.eql('IN_PROGRESS v4'));",
+                  "pm.test('Vẫn lượt 1, chưa có bằng chứng', () => pm.expect([j.assignmentNo, j.evidences.length, j.events.filter((e) => e.action === 'COMPLETED').length]).to.eql([1, 0, 0]));",
+                  "if (pm.response.code === 200) {",
+                  "    pm.environment.set('altVer', j.version);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/tickets/{{altId}}"
+          }
+        },
+        {
+          "name": "09.09 T09 xin liên kết mới",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('Một liên kết cho một ảnh JPEG', () => {",
+                  "    pm.expect(j.uploads).to.have.lengthOf(1);",
+                  "    pm.expect(j.uploads[0].headers['Content-Type']).to.eql('image/jpeg');",
+                  "    pm.expect(j.uploads[0].objectKey).to.match(/^tmp\\//);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    pm.environment.set('tempKey', j.uploads[0].objectKey);",
+                  "    pm.environment.set('putUrl', j.uploads[0].putUrl);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"expectedVersion\":{{altVer}},\"files\":[{\"contentType\":\"image/jpeg\",\"sizeBytes\":{{fileSize}}}]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tickets/{{altId}}/evidence-upload-urls"
+          }
+        },
+        {
+          "name": "09.10 PUT lại ảnh",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.environment.unset('putUrl');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "image/jpeg"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "url": "{{putUrl}}",
+            "description": "No Auth, thân là file nhị phân sample.jpg. Không gửi JWT, không ghép baseUrl.",
+            "body": {
+              "mode": "file",
+              "file": {
+                "src": "sample.jpg"
+              }
+            }
+          }
+        },
+        {
+          "name": "09.11 T10 nộp lại",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('PENDING_APPROVAL v5', () => pm.expect(j.status + ' v' + j.version).to.eql('PENDING_APPROVAL v5'));",
+                  "if (pm.response.code === 200) {",
+                  "    pm.environment.set('altVer', j.version);",
+                  "}",
+                  "pm.environment.unset('tempKey');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"expectedVersion\":{{altVer}},\"imageKeys\":[\"{{tempKey}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/tickets/{{altId}}/complete"
+          }
+        },
+        {
+          "name": "09.12 T03 một evidence, một COMPLETED",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test('PENDING_APPROVAL v5', () => pm.expect(j.status + ' v' + j.version).to.eql('PENDING_APPROVAL v5'));",
+                  "pm.test('Đúng một lần nộp, hai alarm', () => pm.expect([j.evidences.length, j.evidences[0].images.length, j.events.filter((e) => e.action === 'COMPLETED').length, j.alarms.length]).to.eql([1, 1, 1, 2]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtCd}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/tickets/{{altId}}"
+          }
+        },
+        {
+          "name": "09.13 A02 A logout, gỡ máy A",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtA}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"deviceId\":\"{{installA}}\",\"bindingId\":\"{{bindingA}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/auth/logout"
+          }
+        },
+        {
+          "name": "09.14 A02 B logout, gỡ máy B",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtB}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"deviceId\":\"{{installB}}\",\"bindingId\":\"{{bindingB}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/auth/logout"
+          }
+        },
+        {
+          "name": "09.15 A06 máy A đã gỡ",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('page')) { pm.environment.set('page', 0); }",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const items = (j && j.items) || [];",
+                  "const hit = items.find((x) => x.id === Number(pm.environment.get('rowA')));",
+                  "const page = Number(pm.environment.get('page'));",
+                  "if (!hit && pm.response.code === 200 && (page + 1) * 100 < j.total && page < 60) {",
+                  "    pm.environment.set('page', page + 1);",
+                  "    pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "    pm.environment.unset('page');",
+                  "    pm.test('Có dòng máy trong danh sách', () => pm.expect(hit, 'dòng cần tìm').to.be.an('object'));",
+                  "    if (hit) {",
+                  "        pm.test('Máy đã gỡ, không lộ bindingId', () => {",
+                  "            pm.expect([hit.isActive, hit.hasPushToken]).to.eql([false, false]);",
+                  "            pm.expect(hit).to.not.have.any.keys('bindingId', 'pushToken', 'registrationSeq');",
+                  "        });",
+                  "    }",
+                  "}",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/users/{{idA}}/devices?page={{page}}&size=100"
+          }
+        },
+        {
+          "name": "09.16 A06 máy B đã gỡ",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('page')) { pm.environment.set('page', 0); }",
+                  ""
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const items = (j && j.items) || [];",
+                  "const hit = items.find((x) => x.id === Number(pm.environment.get('rowB')));",
+                  "const page = Number(pm.environment.get('page'));",
+                  "if (!hit && pm.response.code === 200 && (page + 1) * 100 < j.total && page < 60) {",
+                  "    pm.environment.set('page', page + 1);",
+                  "    pm.execution.setNextRequest(pm.info.requestName);",
+                  "} else {",
+                  "    pm.environment.unset('page');",
+                  "    pm.test('Có dòng máy trong danh sách', () => pm.expect(hit, 'dòng cần tìm').to.be.an('object'));",
+                  "    if (hit) {",
+                  "        pm.test('Máy đã gỡ, không lộ bindingId', () => {",
+                  "            pm.expect([hit.isActive, hit.hasPushToken]).to.eql([false, false]);",
+                  "            pm.expect(hit).to.not.have.any.keys('bindingId', 'pushToken', 'registrationSeq');",
+                  "        });",
+                  "    }",
+                  "}",
+                  ""
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtAdmin}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/users/{{idB}}/devices?page={{page}}&size=100"
+          }
+        },
+        {
+          "name": "09.17 A02 CD chỉ kết thúc phiên",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));",
+                  "['jwtAdmin', 'jwtCd', 'jwtA', 'jwtB', 'jwtC', 'cPwd'].forEach((k) => pm.environment.unset(k)); // không để token lại trong môi trường"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{jwtCd}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/auth/logout"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,2193 @@
+openapi: 3.0.3
+info:
+  title: WO Demo Backend API
+  version: 1.1.1
+  description: >-
+    API Contract v1.1.1 cho hệ thống giao việc và cảnh báo (WO Backend).
+    Bản dự thảo triển khai cục bộ theo docs/wo-be/04-API-CONTRACT.md (chưa có xác nhận C01-C09 từ Ning).
+    Gồm đúng 26 operationId nghiệp vụ.
+servers:
+  - url: http://127.0.0.1:8080
+    description: Local demo server
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: Auth
+    description: Đăng nhập và đăng xuất (A01-A02)
+  - name: Users
+    description: Quản lý tài khoản và lịch sử nhân viên (A03-A04, A09)
+  - name: Devices
+    description: Đăng ký, liệt kê, gỡ thiết bị và gửi thử push (A05-A08)
+  - name: Tickets
+    description: Vòng đời Work Order và bằng chứng (T01-T11)
+  - name: Alarms
+    description: Mô phỏng nhận cảnh báo nguồn (N01 - chỉ profile demo/it)
+  - name: Dashboard
+    description: Thống kê tổng hợp (D01)
+  - name: Schedules
+    description: Lịch định kỳ và chạy ngay (L01-L04)
+
+paths:
+  /auth/login:
+    post:
+      tags: [Auth]
+      operationId: login
+      summary: A01 · Đăng nhập lấy JWT
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Đăng nhập thành công
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logout
+      summary: A02 · Đăng xuất và gỡ liên kết thiết bị theo bindingId (nếu có)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogoutRequest'
+      responses:
+        '204':
+          description: Đã xử lý đăng xuất (không body)
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /users:
+    get:
+      tags: [Users]
+      operationId: listUsers
+      summary: A03 · Liệt kê tài khoản (ADMIN lọc CD/FT; CD chỉ lấy FT hoạt động, phone null)
+      parameters:
+        - name: role
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/UserRoleFilter'
+        - name: isActive
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Danh sách người dùng theo trang
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Users]
+      operationId: createUser
+      summary: A04 · ADMIN tạo tài khoản CD hoặc FT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserRequest'
+      responses:
+        '201':
+          description: Tạo tài khoản thành công
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserDto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /devices:
+    post:
+      tags: [Devices]
+      operationId: registerDevice
+      summary: A05 · FT đăng ký hoặc cập nhật thiết bị kèm registrationSeq
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterDeviceRequest'
+      responses:
+        '200':
+          description: Đăng ký thiết bị thành công, cấp bindingId mới
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisteredDeviceDto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /users/{id}/devices:
+    get:
+      tags: [Devices]
+      operationId: listDevices
+      summary: A06 · ADMIN liệt kê thiết bị của nhân viên (không kèm token, bindingId hay registrationSeq)
+      parameters:
+        - $ref: '#/components/parameters/PathIdParam'
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Danh sách thiết bị theo trang
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DevicePage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /devices/{id}:
+    delete:
+      tags: [Devices]
+      operationId: removeDevice
+      summary: A07 · ADMIN vô hiệu hóa và xóa token của dòng thiết bị theo id số
+      parameters:
+        - $ref: '#/components/parameters/PathIdParam'
+      responses:
+        '204':
+          description: Đã gỡ liên kết thiết bị (không body)
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /devices/{id}/test-push:
+    post:
+      tags: [Devices]
+      operationId: testPush
+      summary: A08 · ADMIN gửi thông báo thử tới một dòng thiết bị cụ thể
+      parameters:
+        - $ref: '#/components/parameters/PathIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmptyRequest'
+      responses:
+        '202':
+          description: Yêu cầu gửi thử đã được ghi nhận (MOCK RECORDED hoặc FCM QUEUED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestPushResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /users/{id}/history:
+    get:
+      tags: [Users]
+      operationId: getFtHistory
+      summary: A09 · ADMIN/CD tra lịch sử làm việc của FT theo ngày giao (Asia/Ho_Chi_Minh)
+      parameters:
+        - $ref: '#/components/parameters/PathIdParam'
+        - name: from
+          in: query
+          required: true
+          description: Ngày bắt đầu lọc theo giờ Việt Nam (YYYY-MM-DD)
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: true
+          description: Ngày kết thúc lọc theo giờ Việt Nam (YYYY-MM-DD)
+          schema:
+            type: string
+            format: date
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Lịch sử làm việc theo trang (mỗi dòng một cặp FT-WO)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HistoryPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /tickets:
+    post:
+      tags: [Tickets]
+      operationId: createTicket
+      summary: T01 · CD tạo WO thủ công (có thể giao ngay nếu truyền ftUserId)
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTicketRequest'
+      responses:
+        '201':
+          description: Tạo WO mới thành công
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WoDto'
+        '200':
+          description: Replay trùng Idempotency-Key và payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WoDto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    get:
+      tags: [Tickets]
+      operationId: listTickets
+      summary: T02 · Liệt kê WO theo phân trang và quyền (FT chỉ thấy WO của mình)
+      parameters:
+        - name: status
+          in: query
+          required: false
+          description: Danh sách WoStatus ngăn bởi dấu phẩy
+          schema:
+            type: string
+        - name: source
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/WoSource'
+        - name: priority
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Priority'
+        - name: ftUserId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: woCode
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: overdue
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - name: sort
+          in: query
+          required: false
+          description: Whitelist priority,asc hoặc createdAt,desc
+          schema:
+            type: string
+            enum: ['priority,asc', 'createdAt,desc']
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Danh sách WO theo trang
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WoPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /tickets/{id}:
+    get:
+      tags: [Tickets]
+      operationId: getTicket
+      summary: T03 · Xem chi tiết một WO (không phân trang; trả đủ alarms, evidences, events theo quyền)
+      parameters:
+        - $ref: '#/components/parameters/PathIdParam'
+      responses:
+        '200':
+          description: Chi tiết WO
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WoDetailDto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /tickets/{id}/assign:
+    post:
+      tags: [Tickets]
+      operationId: assign
+      summary: T04 · CD giao WO cho FT hoạt động (chỉ gửi dueAt khi WO chưa có hạn)
+      parameters:
+        - $ref: '#/components/parameters/PathIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignRequest'
+      responses:
+        '200':
+          description: Đã giao WO sang WAITING_FT
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WoDto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /tickets/{id}/reject:
+    post:
+      tags: [Tickets]
+      operationId: reject
+      summary: T05 · CD từ chối tiếp nhận (trả WoDto) hoặc FT từ chối nhận việc (trả ReturnReceipt)
+      parameters:
+        - $ref: '#/components/parameters/PathIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+      responses:
+        '200':
+          description: Kết quả từ chối (WoDto cho CD hoặc ReturnReceipt 3 trường cho FT)
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/WoDto'
+                  - $ref: '#/components/schemas/ReturnReceipt'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /tickets/{id}/accept:
+    post:
+      tags: [Tickets]
+      operationId: accept
+      summary: T06 · FT nhận việc (WAITING_FT -> IN_PROGRESS)
+      parameters:
+        - $ref: '#/components/parameters/PathIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VersionRequest'
+      responses:
+        '200':
+          description: Đã nhận việc
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WoDto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /tickets/{id}/pause:
+    post:
+      tags: [Tickets]
+      operationId: pause
+      summary: T07 · FT tạm dừng thực hiện (IN_PROGRESS -> PAUSED)
+      parameters:
+        - $ref: '#/components/parameters/PathIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReasonRequest'
+      responses:
+        '200':
+          description: Đã tạm dừng
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WoDto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /tickets/{id}/resume:
+    post:
+      tags: [Tickets]
+      operationId: resume
+      summary: T08 · FT tiếp tục thực hiện (PAUSED -> IN_PROGRESS)
+      parameters:
+        - $ref: '#/components/parameters/PathIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VersionRequest'
+      responses:
+        '200':
+          description: Đã tiếp tục thực hiện
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WoDto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /tickets/{id}/evidence-upload-urls:
+    post:
+      tags: [Tickets]
+      operationId: issueUploadUrls
+      summary: T09 · FT xin 1-5 URL PUT tạm để tải ảnh bằng chứng (không tăng version)
+      parameters:
+        - $ref: '#/components/parameters/PathIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UploadRequest'
+      responses:
+        '200':
+          description: Danh sách URL PUT tạm theo thứ tự files
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadBatch'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /tickets/{id}/complete:
+    post:
+      tags: [Tickets]
+      operationId: complete
+      summary: T10 · FT nộp bằng chứng hoàn thành (chỉ chữ, chỉ ảnh hoặc cả hai -> PENDING_APPROVAL)
+      parameters:
+        - $ref: '#/components/parameters/PathIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompleteRequest'
+      responses:
+        '200':
+          description: Đã nộp bằng chứng, chờ CD duyệt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WoDto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /tickets/{id}/approve:
+    post:
+      tags: [Tickets]
+      operationId: approve
+      summary: T11 · CD duyệt (ok -> CLOSED) hoặc yêu cầu làm lại (not_ok -> WAITING_FT, tăng lượt)
+      parameters:
+        - $ref: '#/components/parameters/PathIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApproveRequest'
+      responses:
+        '200':
+          description: Đã xử lý phê duyệt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WoDto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /alarms:
+    post:
+      tags: [Alarms]
+      operationId: receiveAlarm
+      summary: N01 · Nhận cảnh báo mô phỏng từ nguồn (ADMIN/CD, chỉ bật ở profile demo/it)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlarmRequest'
+      responses:
+        '201':
+          description: Tạo mới WO từ cặp (sourceSystem, externalTicketId)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WoDto'
+        '200':
+          description: Gắn thêm alarm hoặc replay trên WO hiện có
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WoDto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /dashboard/summary:
+    get:
+      tags: [Dashboard]
+      operationId: getSummary
+      summary: D01 · Thống kê tổng hợp WO (ADMIN/CD)
+      responses:
+        '200':
+          description: Số liệu thống kê đủ khóa
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SummaryDto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /schedules:
+    get:
+      tags: [Schedules]
+      operationId: listSchedules
+      summary: L01 · ADMIN liệt kê lịch định kỳ
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Danh sách lịch theo trang
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SchedulePage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Schedules]
+      operationId: createSchedule
+      summary: L02 · ADMIN tạo lịch định kỳ mới
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NewScheduleRequest'
+      responses:
+        '201':
+          description: Tạo lịch thành công
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScheduleDto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /schedules/{id}:
+    patch:
+      tags: [Schedules]
+      operationId: patchSchedule
+      summary: L03 · ADMIN cập nhật cấu hình lịch định kỳ
+      parameters:
+        - $ref: '#/components/parameters/PathIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchScheduleRequest'
+      responses:
+        '200':
+          description: Cập nhật lịch thành công
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScheduleDto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /schedules/{id}/run-now:
+    post:
+      tags: [Schedules]
+      operationId: runScheduleNow
+      summary: L04 · ADMIN chạy ngay lịch định kỳ (tạo WO mới với scheduledAt null)
+      parameters:
+        - $ref: '#/components/parameters/PathIdParam'
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmptyRequest'
+      responses:
+        '201':
+          description: Tạo WO mới thành công
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WoDto'
+        '200':
+          description: Replay trùng Idempotency-Key và scheduleId
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WoDto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    PathIdParam:
+      name: id
+      in: path
+      required: true
+      description: Khóa nội bộ số nguyên dương (tối đa 15 chữ số)
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+        maximum: 999999999999999
+    PageParam:
+      name: page
+      in: query
+      required: false
+      description: Số trang bắt đầu từ 0
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    SizeParam:
+      name: size
+      in: query
+      required: false
+      description: Kích thước trang (1-100, mặc định 20)
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    IdempotencyKeyHeader:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: UUID v4/chuẩn duy nhất cho mỗi ý định tạo WO
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    BadRequest:
+      description: 400 · Lỗi cú pháp, kiểu dữ liệu, trường thừa hoặc tham số không hợp lệ
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Unauthorized:
+      description: 401 · Chưa xác thực hoặc token không hợp lệ
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Forbidden:
+      description: 403 · Không đủ quyền thực hiện thao tác
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    NotFound:
+      description: 404 · Không tìm thấy tài nguyên hoặc ngoài phạm vi quyền
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    Conflict:
+      description: 409 · Xung đột version, trạng thái, khóa idempotency, username, thiết bị hoặc registrationSeq cũ
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    UnprocessableEntity:
+      description: 422 · Vi phạm quy tắc dữ liệu nghiệp vụ
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+    ServiceUnavailable:
+      description: 503 · STORAGE_UNAVAILABLE, PUSH_UNAVAILABLE hoặc WRITE_BUSY
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+
+  schemas:
+    UserRole:
+      type: string
+      enum: [ADMIN, CD, FT]
+    UserRoleFilter:
+      type: string
+      enum: [CD, FT]
+    CreateUserRole:
+      type: string
+      enum: [CD, FT]
+    DevicePlatform:
+      type: string
+      enum: [ANDROID]
+    WoSource:
+      type: string
+      enum: [ALARM, MANUAL, SCHEDULED]
+    Priority:
+      type: string
+      enum: [P1, P2, P3, P4]
+    WoStatus:
+      type: string
+      enum: [WAITING_CD, WAITING_FT, IN_PROGRESS, PAUSED, PENDING_APPROVAL, CLOSED, REJECTED_BY_CD]
+    AlarmSeverity:
+      type: string
+      enum: [CRITICAL, MAJOR, MINOR, WARNING]
+    ActorType:
+      type: string
+      enum: [CD, FT, SYSTEM, SOURCE]
+    WoAction:
+      type: string
+      enum: [CREATED, ASSIGNED, CD_REJECTED, FT_REJECTED, ACCEPTED, PAUSED, RESUMED, COMPLETED, REASSIGNED, APPROVED]
+    PushMode:
+      type: string
+      enum: [MOCK, FCM]
+    TestPushOutcome:
+      type: string
+      enum: [RECORDED, QUEUED]
+    ImageMimeType:
+      type: string
+      enum: [image/jpeg, image/png]
+
+    EmptyRequest:
+      type: object
+      additionalProperties: false
+
+    FieldErrorDto:
+      type: object
+      required: [field, message]
+      additionalProperties: false
+      properties:
+        field:
+          type: string
+        message:
+          type: string
+
+    ApiError:
+      type: object
+      required: [code, message, fieldErrors, currentVersion, traceId]
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          enum:
+            - BAD_REQUEST
+            - UNAUTHENTICATED
+            - FORBIDDEN
+            - NOT_FOUND
+            - VERSION_CONFLICT
+            - INVALID_STATE
+            - KEY_REUSED
+            - USERNAME_TAKEN
+            - DEVICE_UNAVAILABLE
+            - STALE_DEVICE_REGISTRATION
+            - VALIDATION_ERROR
+            - EVIDENCE_REQUIRED
+            - INVALID_IMAGE
+            - INVALID_FT
+            - INVALID_CRON
+            - STORAGE_UNAVAILABLE
+            - PUSH_UNAVAILABLE
+            - WRITE_BUSY
+            - INTERNAL_ERROR
+        message:
+          type: string
+        fieldErrors:
+          type: array
+          items:
+            $ref: '#/components/schemas/FieldErrorDto'
+        currentVersion:
+          type: integer
+          format: int64
+          nullable: true
+        traceId:
+          type: string
+
+    LoginRequest:
+      type: object
+      required: [username, password]
+      additionalProperties: false
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 64
+        password:
+          type: string
+          minLength: 1
+          maxLength: 128
+
+    LoginResponse:
+      type: object
+      required: [accessToken, expiresAt, user]
+      additionalProperties: false
+      properties:
+        accessToken:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+        user:
+          $ref: '#/components/schemas/UserDto'
+
+    LogoutRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        deviceId:
+          type: string
+          minLength: 1
+          maxLength: 128
+        bindingId:
+          type: string
+          minLength: 1
+          maxLength: 64
+
+    UserDto:
+      type: object
+      required: [id, username, fullName, phone, role, isActive]
+      additionalProperties: false
+      properties:
+        id:
+          type: integer
+          format: int64
+        username:
+          type: string
+        fullName:
+          type: string
+        phone:
+          type: string
+          nullable: true
+        role:
+          $ref: '#/components/schemas/UserRole'
+        isActive:
+          type: boolean
+
+    UserPage:
+      type: object
+      required: [items, page, size, total]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserDto'
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+
+    CreateUserRequest:
+      type: object
+      required: [username, fullName, role, password]
+      additionalProperties: false
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 64
+          pattern: '^[a-zA-Z0-9._-]+$'
+        fullName:
+          type: string
+          minLength: 1
+          maxLength: 160
+        phone:
+          type: string
+          maxLength: 32
+          nullable: true
+        role:
+          $ref: '#/components/schemas/CreateUserRole'
+        password:
+          type: string
+          minLength: 12
+          maxLength: 128
+
+    RegisterDeviceRequest:
+      type: object
+      required: [deviceId, deviceName, platform, pushToken, registrationSeq]
+      additionalProperties: false
+      properties:
+        deviceId:
+          type: string
+          minLength: 1
+          maxLength: 128
+        deviceName:
+          type: string
+          minLength: 1
+          maxLength: 160
+        platform:
+          $ref: '#/components/schemas/DevicePlatform'
+        pushToken:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          nullable: true
+        registrationSeq:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 999999999999999
+
+    DeviceDto:
+      type: object
+      required: [id, userId, deviceId, deviceName, platform, isActive, hasPushToken, lastSeenAt]
+      additionalProperties: false
+      properties:
+        id:
+          type: integer
+          format: int64
+        userId:
+          type: integer
+          format: int64
+        deviceId:
+          type: string
+        deviceName:
+          type: string
+        platform:
+          $ref: '#/components/schemas/DevicePlatform'
+        isActive:
+          type: boolean
+        hasPushToken:
+          type: boolean
+        lastSeenAt:
+          type: string
+          format: date-time
+
+    RegisteredDeviceDto:
+      type: object
+      required: [id, userId, deviceId, deviceName, platform, isActive, hasPushToken, lastSeenAt, bindingId]
+      additionalProperties: false
+      properties:
+        id:
+          type: integer
+          format: int64
+        userId:
+          type: integer
+          format: int64
+        deviceId:
+          type: string
+        deviceName:
+          type: string
+        platform:
+          $ref: '#/components/schemas/DevicePlatform'
+        isActive:
+          type: boolean
+        hasPushToken:
+          type: boolean
+        lastSeenAt:
+          type: string
+          format: date-time
+        bindingId:
+          type: string
+
+    DevicePage:
+      type: object
+      required: [items, page, size, total]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DeviceDto'
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+
+    TestPushResult:
+      type: object
+      required: [mode, result, deviceId]
+      additionalProperties: false
+      properties:
+        mode:
+          $ref: '#/components/schemas/PushMode'
+        result:
+          $ref: '#/components/schemas/TestPushOutcome'
+        deviceId:
+          type: string
+
+    HistoryAttemptDto:
+      type: object
+      required:
+        - assignmentNo
+        - assignedAt
+        - acceptedAt
+        - completedAt
+        - processingSeconds
+        - rejectedAt
+        - rejectionReason
+        - reworkedAt
+        - reworkReason
+      additionalProperties: false
+      properties:
+        assignmentNo:
+          type: integer
+          format: int64
+          minimum: 1
+        assignedAt:
+          type: string
+          format: date-time
+        acceptedAt:
+          type: string
+          format: date-time
+          nullable: true
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+        processingSeconds:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+        rejectedAt:
+          type: string
+          format: date-time
+          nullable: true
+        rejectionReason:
+          type: string
+          nullable: true
+        reworkedAt:
+          type: string
+          format: date-time
+          nullable: true
+        reworkReason:
+          type: string
+          nullable: true
+
+    HistoryRowDto:
+      type: object
+      required:
+        - ftUserId
+        - ticketId
+        - woCode
+        - title
+        - status
+        - assignedAt
+        - acceptedAt
+        - completedAt
+        - closedAt
+        - processingSeconds
+        - reworkCount
+        - rejectionReason
+        - attempts
+      additionalProperties: false
+      properties:
+        ftUserId:
+          type: integer
+          format: int64
+        ticketId:
+          type: integer
+          format: int64
+        woCode:
+          type: string
+        title:
+          type: string
+        status:
+          $ref: '#/components/schemas/WoStatus'
+        assignedAt:
+          type: string
+          format: date-time
+        acceptedAt:
+          type: string
+          format: date-time
+          nullable: true
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+        closedAt:
+          type: string
+          format: date-time
+          nullable: true
+        processingSeconds:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+        reworkCount:
+          type: integer
+          format: int64
+          minimum: 0
+        rejectionReason:
+          type: string
+          nullable: true
+        attempts:
+          type: array
+          items:
+            $ref: '#/components/schemas/HistoryAttemptDto'
+
+    HistoryPage:
+      type: object
+      required: [items, page, size, total]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/HistoryRowDto'
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+
+    CreateTicketRequest:
+      type: object
+      required: [title, priority, dueAt]
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 2000
+          nullable: true
+        targetObject:
+          type: string
+          maxLength: 160
+          nullable: true
+        priority:
+          $ref: '#/components/schemas/Priority'
+        dueAt:
+          type: string
+          format: date-time
+        ftUserId:
+          type: integer
+          format: int64
+          minimum: 1
+          nullable: true
+
+    WoDto:
+      type: object
+      required:
+        - ticketId
+        - woCode
+        - source
+        - sourceSystem
+        - externalTicketId
+        - scheduleId
+        - scheduledAt
+        - title
+        - description
+        - targetObject
+        - priority
+        - status
+        - cdUserId
+        - ftUserId
+        - ftName
+        - assignmentNo
+        - version
+        - lastReworkReason
+        - dueAt
+        - createdAt
+        - closedAt
+      additionalProperties: false
+      properties:
+        ticketId:
+          type: integer
+          format: int64
+        woCode:
+          type: string
+        source:
+          $ref: '#/components/schemas/WoSource'
+        sourceSystem:
+          type: string
+          nullable: true
+        externalTicketId:
+          type: string
+          nullable: true
+        scheduleId:
+          type: integer
+          format: int64
+          nullable: true
+        scheduledAt:
+          type: string
+          format: date-time
+          nullable: true
+        title:
+          type: string
+        description:
+          type: string
+          nullable: true
+        targetObject:
+          type: string
+          nullable: true
+        priority:
+          $ref: '#/components/schemas/Priority'
+        status:
+          $ref: '#/components/schemas/WoStatus'
+        cdUserId:
+          type: integer
+          format: int64
+          nullable: true
+        ftUserId:
+          type: integer
+          format: int64
+          nullable: true
+        ftName:
+          type: string
+          nullable: true
+        assignmentNo:
+          type: integer
+          format: int64
+          minimum: 0
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+        lastReworkReason:
+          type: string
+          nullable: true
+        dueAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        closedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    WoPage:
+      type: object
+      required: [items, page, size, total]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/WoDto'
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+
+    AlarmItemDto:
+      type: object
+      required: [externalAlarmId, alarmCode, targetObject, severity, receivedAt]
+      additionalProperties: false
+      properties:
+        externalAlarmId:
+          type: string
+        alarmCode:
+          type: string
+        targetObject:
+          type: string
+        severity:
+          $ref: '#/components/schemas/AlarmSeverity'
+        receivedAt:
+          type: string
+          format: date-time
+
+    EvidenceImageDto:
+      type: object
+      required: [objectKey, getUrl, expiresAt, errorCode]
+      additionalProperties: false
+      properties:
+        objectKey:
+          type: string
+        getUrl:
+          type: string
+          nullable: true
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+        errorCode:
+          type: string
+          nullable: true
+
+    EvidenceDto:
+      type: object
+      required: [assignmentNo, submittedBy, description, images, submittedAt, reworkReason, reworkedAt]
+      additionalProperties: false
+      properties:
+        assignmentNo:
+          type: integer
+          format: int64
+          minimum: 1
+        submittedBy:
+          type: integer
+          format: int64
+        description:
+          type: string
+          nullable: true
+        images:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvidenceImageDto'
+        submittedAt:
+          type: string
+          format: date-time
+        reworkReason:
+          type: string
+          nullable: true
+        reworkedAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    WoEventDto:
+      type: object
+      required:
+        - id
+        - actorType
+        - actorId
+        - actorName
+        - ftUserId
+        - action
+        - fromStatus
+        - toStatus
+        - assignmentNo
+        - woVersion
+        - reason
+        - createdAt
+      additionalProperties: false
+      properties:
+        id:
+          type: integer
+          format: int64
+        actorType:
+          $ref: '#/components/schemas/ActorType'
+        actorId:
+          type: integer
+          format: int64
+          nullable: true
+        actorName:
+          type: string
+          nullable: true
+        ftUserId:
+          type: integer
+          format: int64
+          nullable: true
+        action:
+          $ref: '#/components/schemas/WoAction'
+        fromStatus:
+          type: string
+          nullable: true
+          enum: [WAITING_CD, WAITING_FT, IN_PROGRESS, PAUSED, PENDING_APPROVAL, CLOSED, REJECTED_BY_CD, null]
+        toStatus:
+          $ref: '#/components/schemas/WoStatus'
+        assignmentNo:
+          type: integer
+          format: int64
+          minimum: 0
+        woVersion:
+          type: integer
+          format: int64
+          minimum: 1
+        reason:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    WoDetailDto:
+      type: object
+      required:
+        - ticketId
+        - woCode
+        - source
+        - sourceSystem
+        - externalTicketId
+        - scheduleId
+        - scheduledAt
+        - title
+        - description
+        - targetObject
+        - priority
+        - status
+        - cdUserId
+        - ftUserId
+        - ftName
+        - assignmentNo
+        - version
+        - lastReworkReason
+        - dueAt
+        - createdAt
+        - closedAt
+        - alarms
+        - evidences
+        - events
+      additionalProperties: false
+      properties:
+        ticketId:
+          type: integer
+          format: int64
+        woCode:
+          type: string
+        source:
+          $ref: '#/components/schemas/WoSource'
+        sourceSystem:
+          type: string
+          nullable: true
+        externalTicketId:
+          type: string
+          nullable: true
+        scheduleId:
+          type: integer
+          format: int64
+          nullable: true
+        scheduledAt:
+          type: string
+          format: date-time
+          nullable: true
+        title:
+          type: string
+        description:
+          type: string
+          nullable: true
+        targetObject:
+          type: string
+          nullable: true
+        priority:
+          $ref: '#/components/schemas/Priority'
+        status:
+          $ref: '#/components/schemas/WoStatus'
+        cdUserId:
+          type: integer
+          format: int64
+          nullable: true
+        ftUserId:
+          type: integer
+          format: int64
+          nullable: true
+        ftName:
+          type: string
+          nullable: true
+        assignmentNo:
+          type: integer
+          format: int64
+          minimum: 0
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+        lastReworkReason:
+          type: string
+          nullable: true
+        dueAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        closedAt:
+          type: string
+          format: date-time
+          nullable: true
+        alarms:
+          type: array
+          items:
+            $ref: '#/components/schemas/AlarmItemDto'
+        evidences:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvidenceDto'
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/WoEventDto'
+
+    ReturnReceipt:
+      type: object
+      required: [ticketId, version, status]
+      additionalProperties: false
+      properties:
+        ticketId:
+          type: integer
+          format: int64
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+        status:
+          type: string
+          enum: [WAITING_CD]
+
+    VersionRequest:
+      type: object
+      required: [expectedVersion]
+      additionalProperties: false
+      properties:
+        expectedVersion:
+          type: integer
+          format: int64
+          minimum: 1
+
+    ReasonRequest:
+      type: object
+      required: [expectedVersion, reason]
+      additionalProperties: false
+      properties:
+        expectedVersion:
+          type: integer
+          format: int64
+          minimum: 1
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+
+    AssignRequest:
+      type: object
+      required: [expectedVersion, ftUserId]
+      additionalProperties: false
+      properties:
+        expectedVersion:
+          type: integer
+          format: int64
+          minimum: 1
+        ftUserId:
+          type: integer
+          format: int64
+          minimum: 1
+        dueAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    UploadFileSpec:
+      type: object
+      required: [contentType, sizeBytes]
+      additionalProperties: false
+      properties:
+        contentType:
+          $ref: '#/components/schemas/ImageMimeType'
+        sizeBytes:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 5242880
+
+    UploadRequest:
+      type: object
+      required: [expectedVersion, files]
+      additionalProperties: false
+      properties:
+        expectedVersion:
+          type: integer
+          format: int64
+          minimum: 1
+        files:
+          type: array
+          minItems: 1
+          maxItems: 5
+          items:
+            $ref: '#/components/schemas/UploadFileSpec'
+
+    UploadGrantDto:
+      type: object
+      required: [objectKey, putUrl, headers, expiresAt]
+      additionalProperties: false
+      properties:
+        objectKey:
+          type: string
+        putUrl:
+          type: string
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        expiresAt:
+          type: string
+          format: date-time
+
+    UploadBatch:
+      type: object
+      required: [uploads]
+      additionalProperties: false
+      properties:
+        uploads:
+          type: array
+          items:
+            $ref: '#/components/schemas/UploadGrantDto'
+
+    CompleteRequest:
+      type: object
+      required: [expectedVersion]
+      additionalProperties: false
+      properties:
+        expectedVersion:
+          type: integer
+          format: int64
+          minimum: 1
+        description:
+          type: string
+          maxLength: 2000
+          nullable: true
+        imageKeys:
+          type: array
+          maxItems: 5
+          nullable: true
+          items:
+            type: string
+
+    ApproveOkRequest:
+      type: object
+      required: [expectedVersion, decision]
+      additionalProperties: false
+      properties:
+        expectedVersion:
+          type: integer
+          format: int64
+          minimum: 1
+        decision:
+          type: string
+          enum: [ok]
+
+    ApproveNotOkRequest:
+      type: object
+      required: [expectedVersion, decision, reason, ftUserId]
+      additionalProperties: false
+      properties:
+        expectedVersion:
+          type: integer
+          format: int64
+          minimum: 1
+        decision:
+          type: string
+          enum: [not_ok]
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+        ftUserId:
+          type: integer
+          format: int64
+          minimum: 1
+
+    ApproveRequest:
+      oneOf:
+        - $ref: '#/components/schemas/ApproveOkRequest'
+        - $ref: '#/components/schemas/ApproveNotOkRequest'
+
+    AlarmRequest:
+      type: object
+      required: [sourceSystem, externalTicketId, externalAlarmId, alarmCode, targetObject, severity, title]
+      additionalProperties: false
+      properties:
+        sourceSystem:
+          type: string
+          minLength: 1
+          maxLength: 40
+        externalTicketId:
+          type: string
+          minLength: 1
+          maxLength: 128
+        externalAlarmId:
+          type: string
+          minLength: 1
+          maxLength: 128
+        alarmCode:
+          type: string
+          minLength: 1
+          maxLength: 80
+        targetObject:
+          type: string
+          minLength: 1
+          maxLength: 160
+        severity:
+          $ref: '#/components/schemas/AlarmSeverity'
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+
+    SummaryByStatus:
+      type: object
+      required: [WAITING_CD, WAITING_FT, IN_PROGRESS, PAUSED, PENDING_APPROVAL, CLOSED, REJECTED_BY_CD]
+      additionalProperties: false
+      properties:
+        WAITING_CD:
+          type: integer
+          format: int64
+          minimum: 0
+        WAITING_FT:
+          type: integer
+          format: int64
+          minimum: 0
+        IN_PROGRESS:
+          type: integer
+          format: int64
+          minimum: 0
+        PAUSED:
+          type: integer
+          format: int64
+          minimum: 0
+        PENDING_APPROVAL:
+          type: integer
+          format: int64
+          minimum: 0
+        CLOSED:
+          type: integer
+          format: int64
+          minimum: 0
+        REJECTED_BY_CD:
+          type: integer
+          format: int64
+          minimum: 0
+
+    SummaryByPriority:
+      type: object
+      required: [P1, P2, P3, P4]
+      additionalProperties: false
+      properties:
+        P1:
+          type: integer
+          format: int64
+          minimum: 0
+        P2:
+          type: integer
+          format: int64
+          minimum: 0
+        P3:
+          type: integer
+          format: int64
+          minimum: 0
+        P4:
+          type: integer
+          format: int64
+          minimum: 0
+
+    SummaryBySource:
+      type: object
+      required: [ALARM, MANUAL, SCHEDULED]
+      additionalProperties: false
+      properties:
+        ALARM:
+          type: integer
+          format: int64
+          minimum: 0
+        MANUAL:
+          type: integer
+          format: int64
+          minimum: 0
+        SCHEDULED:
+          type: integer
+          format: int64
+          minimum: 0
+
+    SummaryDto:
+      type: object
+      required: [total, byStatus, byPriority, bySource, overdue, cdQueue]
+      additionalProperties: false
+      properties:
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+        byStatus:
+          $ref: '#/components/schemas/SummaryByStatus'
+        byPriority:
+          $ref: '#/components/schemas/SummaryByPriority'
+        bySource:
+          $ref: '#/components/schemas/SummaryBySource'
+        overdue:
+          type: integer
+          format: int64
+          minimum: 0
+        cdQueue:
+          type: integer
+          format: int64
+          minimum: 0
+
+    ScheduleDto:
+      type: object
+      required: [id, title, priority, ftUserId, ftName, durationMinutes, cronExpr, isActive, nextRunAt, version]
+      additionalProperties: false
+      properties:
+        id:
+          type: integer
+          format: int64
+        title:
+          type: string
+        priority:
+          $ref: '#/components/schemas/Priority'
+        ftUserId:
+          type: integer
+          format: int64
+        ftName:
+          type: string
+        durationMinutes:
+          type: integer
+          minimum: 1
+          maximum: 525600
+        cronExpr:
+          type: string
+        isActive:
+          type: boolean
+        nextRunAt:
+          type: string
+          format: date-time
+          nullable: true
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+
+    SchedulePage:
+      type: object
+      required: [items, page, size, total]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScheduleDto'
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          format: int64
+          minimum: 0
+
+    NewScheduleRequest:
+      type: object
+      required: [title, priority, ftUserId, durationMinutes, cronExpr, isActive]
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        priority:
+          $ref: '#/components/schemas/Priority'
+        ftUserId:
+          type: integer
+          format: int64
+          minimum: 1
+        durationMinutes:
+          type: integer
+          minimum: 1
+          maximum: 525600
+        cronExpr:
+          type: string
+          minLength: 1
+          maxLength: 120
+        isActive:
+          type: boolean
+
+    PatchScheduleRequest:
+      type: object
+      required: [expectedVersion]
+      additionalProperties: false
+      properties:
+        expectedVersion:
+          type: integer
+          format: int64
+          minimum: 1
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        priority:
+          $ref: '#/components/schemas/Priority'
+        ftUserId:
+          type: integer
+          format: int64
+          minimum: 1
+        durationMinutes:
+          type: integer
+          minimum: 1
+          maximum: 525600
+        cronExpr:
+          type: string
+          minLength: 1
+          maxLength: 120
+        isActive:
+          type: boolean

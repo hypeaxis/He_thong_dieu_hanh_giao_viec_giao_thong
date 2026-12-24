@@ -1,0 +1,36 @@
+{
+  "completeBlankAndEmptyImages": {
+    "expectedVersion": 5,
+    "description": "   ",
+    "imageKeys": []
+  },
+  "uploadRequestWithForbiddenDimensions": {
+    "expectedVersion": 5,
+    "files": [
+      {
+        "contentType": "image/jpeg",
+        "sizeBytes": 183210,
+        "width": 6000,
+        "height": 4000
+      }
+    ]
+  },
+  "registerDeviceMissingSeq": {
+    "deviceId": "install-a",
+    "deviceName": "Máy A",
+    "platform": "ANDROID",
+    "pushToken": "mock-a"
+  },
+  "registerDeviceStringSeq": {
+    "deviceId": "install-a",
+    "deviceName": "Máy A",
+    "platform": "ANDROID",
+    "pushToken": "mock-a",
+    "registrationSeq": "12"
+  },
+  "approveOkWithExtraFt": {
+    "expectedVersion": 6,
+    "decision": "ok",
+    "ftUserId": 31
+  }
+}
