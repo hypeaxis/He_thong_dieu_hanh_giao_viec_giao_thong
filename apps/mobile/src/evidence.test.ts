@@ -60,3 +60,26 @@ test('tải ảnh: số link lệch số ảnh thì dừng, không PUT', async (
   );
   assert.equal(puts, 0);
 });
+
+test('tải ảnh: rời màn giữa chừng thì không PUT ảnh sau và không báo đủ để nộp', async () => {
+  let left = false;
+  const puts: string[] = [];
+  const run = (n: number) =>
+    uploadPending({
+      photos: ['a', 'b', 'c'].slice(0, n).map((id) => photo(id)),
+      issue: async (files) => ({ uploads: files.map((_, i) => slot('k' + i)) }),
+      put: async (_s, p) => {
+        puts.push(p.id);
+        left = true; // bấm Back khi ảnh này đang tải
+      },
+      onChange: () => {},
+      stopped: () => left,
+    });
+  const r = await run(3);
+  assert.deepEqual(puts, ['a']);
+  assert.equal(r.ok, false);
+  assert.deepEqual(r.photos.map((p) => p.status), ['done', 'ready', 'ready']);
+  // rời màn đúng lúc tải ảnh cuối: đủ ảnh nhưng vẫn không được nộp ngầm
+  left = false;
+  assert.equal((await run(1)).ok, false);
+});

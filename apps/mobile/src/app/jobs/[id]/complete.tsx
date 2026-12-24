@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { ApiError, type WoDetail } from '@wo/shared';
-import { draftKey, drafts, judgeAfterError, MAX_DESCRIPTION, MAX_IMAGES, photoProblem, resetUploads, uploadPending, type Photo } from '../../../evidence';
+import { draftKey, drafts, judgeAfterError, MAX_DESCRIPTION, MAX_IMAGES, photoProblem, resetUploads, settleUploads, uploadPending, type Photo } from '../../../evidence';
 import { pickPhotos, putPhoto } from '../../../photos';
+import { jobsChanged } from '../../../push/inbox';
 import { useSession } from '../../../session';
 import { c, radius } from '../../../theme';
 
@@ -28,6 +29,18 @@ export default function CompleteScreen() {
 
   const key = wo && user ? draftKey(user.id, wo.ticketId, wo.assignmentNo) : undefined;
 
+  // Rời màn (Back, chạm thông báo, đăng xuất) thì lần nộp đang chạy hết hiệu lực: giữ nháp, không gửi ngầm (E13)
+  const attempt = useRef(0);
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        attempt.current++;
+        setPhotos(settleUploads);
+      },
+      [],
+    ),
+  );
+
   useEffect(() => {
     if (!(ticketId > 0) || !user) return;
     const ac = new AbortController();
@@ -38,7 +51,7 @@ export default function CompleteScreen() {
         setWo(d);
         const draft = drafts.get(draftKey(user.id, d.ticketId, d.assignmentNo));
         setText(draft?.text ?? '');
-        setPhotos(draft?.photos ?? []);
+        setPhotos(settleUploads(draft?.photos ?? []));
       },
       (e) => !ac.signal.aborted && setError(e instanceof ApiError && e.status === 404 ? 'Việc không còn được giao cho bạn.' : 'Không tải được việc. Quay lại rồi thử lại.'),
     );
@@ -90,6 +103,8 @@ export default function CompleteScreen() {
       return setPhotoMsg('Có ảnh không đạt điều kiện, bỏ ảnh đó rồi gửi lại.');
     }
     const sent = { assignmentNo: wo.assignmentNo, version: wo.version };
+    const my = ++attempt.current;
+    const left = () => attempt.current !== my;
     setBusy(true);
     setMsg(undefined);
     setPhotoMsg(undefined);
@@ -98,8 +113,10 @@ export default function CompleteScreen() {
         photos,
         issue: (files) => api.issueUploadUrls(wo.ticketId, { expectedVersion: sent.version, files }),
         put: putPhoto,
-        onChange: (p) => keep({ photos: p }),
+        onChange: (p) => !left() && keep({ photos: p }),
+        stopped: left,
       });
+      if (left()) return;
       keep({ photos: up.photos });
       if (!up.ok) {
         setPhotoFailed(true);
@@ -107,8 +124,14 @@ export default function CompleteScreen() {
       }
       const imageKeys = up.photos.map((p) => p.objectKey!);
       await api.complete(wo.ticketId, { expectedVersion: sent.version, ...(description ? { description } : {}), imageKeys });
+      if (left()) {
+        // T10 đã gửi trước khi rời màn, không rút lại được: bỏ nháp, báo màn đang mở đọc lại; không tự lùi màn
+        if (key) drafts.delete(key);
+        return jobsChanged();
+      }
       finish();
     } catch (e) {
+      if (left()) return jobsChanged(); // màn đang mở tự đọc lại trạng thái thật
       if (e instanceof ApiError && e.status === 422) {
         const fe = e.body.fieldErrors[0];
         if (e.body.code === 'INVALID_IMAGE' || fe?.field === 'imageKeys' || fe?.field === 'files') {
@@ -122,6 +145,7 @@ export default function CompleteScreen() {
       if (!(e instanceof ApiError) && (e as Error).message.includes('không khớp')) return setMsg((e as Error).message);
       // 409, 404, mất phản hồi hoặc 5xx: đọc T03 đối chiếu lượt, không tự gửi lại
       const now = await api.getTicket(wo.ticketId).catch((err) => (err instanceof ApiError && err.status === 404 ? ('gone' as const) : undefined));
+      if (left()) return;
       if (!now) {
         setMsg('Chưa rõ kết quả và không đọc lại được việc. Kiểm tra mạng rồi bấm Gửi lại; nếu đã nộp, máy chủ sẽ từ chối lần gửi trùng.');
         return;

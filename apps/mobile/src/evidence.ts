@@ -43,12 +43,14 @@ export function photoProblem(p: Pick<Photo, 'sizeBytes' | 'width' | 'height'>): 
  * Tải các ảnh chưa xong (M04 bước 3–4): một lần T09 cho tất cả, rồi PUT tuần tự.
  * Ảnh lỗi giữ lại với trạng thái error để người dùng thử lại hoặc tự bỏ; không tự bỏ ảnh.
  * Lỗi của T09 (409, 422, mất mạng) ném ra cho màn hình xử lý.
+ * stopped: người dùng đã rời màn; không PUT ảnh tiếp theo và trả ok = false để không nộp ngầm (E13).
  */
 export async function uploadPending(d: {
   photos: Photo[];
   issue: (files: UploadFile[]) => Promise<UploadBatch>;
   put: (slot: UploadSlot, photo: Photo) => Promise<void>;
   onChange: (photos: Photo[]) => void;
+  stopped?: () => boolean;
 }): Promise<{ photos: Photo[]; ok: boolean }> {
   const out = d.photos.map((p) => ({ ...p }));
   const pending = out.filter((p) => p.status !== 'done');
@@ -58,6 +60,7 @@ export async function uploadPending(d: {
   if (uploads.length !== pending.length) throw new Error('Máy chủ trả số link không khớp số ảnh.');
   let ok = true;
   for (const [i, p] of pending.entries()) {
+    if (d.stopped?.()) break;
     Object.assign(p, { status: 'uploading', error: undefined });
     d.onChange(out.map((x) => ({ ...x })));
     try {
@@ -69,8 +72,11 @@ export async function uploadPending(d: {
     }
     d.onChange(out.map((x) => ({ ...x })));
   }
-  return { photos: out, ok };
+  return { photos: out, ok: ok && !d.stopped?.() };
 }
+
+/** Lần tải đã dừng vì rời màn: ảnh dở dang về trạng thái chờ, ảnh đã xong giữ khóa */
+export const settleUploads = (photos: Photo[]): Photo[] => photos.map((p) => (p.status === 'uploading' ? { ...p, status: 'ready' } : p));
 
 /** Bỏ khóa đã tải để lần gửi sau xin link mới (version đổi hoặc server từ chối ảnh) */
 export const resetUploads = (photos: Photo[]): Photo[] => photos.map((p) => ({ ...p, status: 'ready', objectKey: undefined, error: undefined }));
