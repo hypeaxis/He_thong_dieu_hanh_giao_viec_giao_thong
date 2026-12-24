@@ -482,6 +482,7 @@ a.button:hover {
   flex-wrap: wrap;
 }
 dialog.card {
+  margin: auto; /* reset ở đầu file xóa căn giữa mặc định của dialog */
   width: min(560px, calc(100vw - 32px));
   padding: 20px 24px;
 }

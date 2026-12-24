@@ -74,16 +74,46 @@ export interface HttpResponse {
 /** Thay transport để chạy bằng dữ liệu mẫu (createFixtureTransport) hoặc backend thật (fetchTransport) */
 export type Transport = (req: HttpRequest) => Promise<HttpResponse>;
 
-export function fetchTransport(baseUrl: string): Transport {
+/**
+ * Hủy khi quá hạn hoặc khi người gọi hủy. React Native Android không có timeout mặc định (OkHttp 0 = chờ mãi):
+ * Wi-Fi rớt giữa chừng thì request treo, màn hình khóa nút mãi. Quá hạn ném lỗi mạng như mọi lỗi mạng khác
+ * (file 02 mục 5: không khẳng định kết quả, đọc lại trước khi thử lại).
+ */
+function withTimeout(ms: number, signal?: AbortSignal) {
+  const ac = new AbortController();
+  const stop = () => ac.abort();
+  const t = setTimeout(stop, ms);
+  if (signal?.aborted) stop();
+  signal?.addEventListener('abort', stop);
+  return {
+    signal: ac.signal,
+    done: () => {
+      clearTimeout(t);
+      signal?.removeEventListener('abort', stop);
+    },
+  };
+}
+
+/** timeoutMs: chỉ test truyền số nhỏ */
+export function fetchTransport(baseUrl: string, timeoutMs = 30_000): Transport {
   return async ({ method, path, headers, body, signal }) => {
-    const res = await fetch(baseUrl + path, {
-      method,
-      headers: body === undefined ? headers : { 'Content-Type': 'application/json', ...headers },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal,
-    });
-    // 204 không có body; lỗi không phải JSON (proxy, 502) thì để undefined
-    return { status: res.status, body: res.status === 204 ? undefined : await res.json().catch(() => undefined) };
+    const tm = withTimeout(timeoutMs, signal);
+    try {
+      const res = await fetch(baseUrl + path, {
+        method,
+        headers: body === undefined ? headers : { 'Content-Type': 'application/json', ...headers },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: tm.signal,
+      });
+      if (res.status === 204) return { status: 204 };
+      const data = await res.json().catch((e: unknown) => {
+        // 2xx mà thân đứt hoặc quá hạn giữa chừng là mất phản hồi, không phải thành công; lỗi không phải JSON (proxy, 502) thì để undefined
+        if (res.ok) throw e;
+      });
+      return { status: res.status, body: data };
+    } finally {
+      tm.done();
+    }
   };
 }
 
@@ -171,8 +201,14 @@ export function createApi(transport: Transport, getToken: () => string | null | 
 
 /** PUT ảnh thẳng lên MinIO bằng link T09: không JWT, không multipart, giữ nguyên putUrl */
 export async function putImage(slot: UploadSlot, body: Blob): Promise<void> {
-  const res = await fetch(slot.putUrl, { method: 'PUT', headers: slot.headers, body });
-  if (!res.ok) throw new Error(`Tải ảnh lỗi ${res.status}`);
+  // 60 giây: ảnh 5 MB qua Wi-Fi yếu (khoảng 1 Mbit/s) mất chừng 40 giây
+  const tm = withTimeout(60_000);
+  try {
+    const res = await fetch(slot.putUrl, { method: 'PUT', headers: slot.headers, body, signal: tm.signal });
+    if (!res.ok) throw new Error(`Tải ảnh lỗi ${res.status}`);
+  } finally {
+    tm.done();
+  }
 }
 
 export type Api = ReturnType<typeof createApi>;

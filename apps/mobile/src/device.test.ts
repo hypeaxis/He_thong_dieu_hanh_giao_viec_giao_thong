@@ -76,6 +76,33 @@ test('A05: đổi phiên giữa chừng thì không gửi, 409 STALE thì bỏ v
   assert.equal((await registerDevice({ api: down, alloc, push: fakePush(), deviceName: 'P', isCurrent: () => true })).kind, 'failed');
 });
 
+test('hai lần đăng ký chồng nhau: chỉ lần mới nhất có kết quả, dù phản hồi về đảo thứ tự', async () => {
+  // Lần đầu bị giữ ở server tới khi lần hai xong (token FCM vừa tạo gọi đăng ký thêm một lần)
+  for (const first of ['ok', 'stale'] as const) {
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    let sent = () => {};
+    const firstSent = new Promise<void>((r) => (sent = r));
+    const alloc = createSeqAllocator(memStore().store, newId);
+    const api = {
+      registerDevice: async (r: RegisterDeviceRequest) => {
+        if (r.registrationSeq > 1) return { bindingId: 'moi' } as never;
+        sent();
+        await held;
+        if (first === 'stale') throw { body: { code: 'STALE_DEVICE_REGISTRATION' } };
+        return { bindingId: 'cu' } as never;
+      },
+    };
+    const reg = () => registerDevice({ api, alloc, push: fakePush(), deviceName: 'P', isCurrent: () => true });
+    const a = reg();
+    await firstSent;
+    const b = await reg();
+    release();
+    assert.equal(b.kind === 'ok' && b.bindingId, 'moi');
+    assert.equal((await a).kind, 'cancelled', first);
+  }
+});
+
 test('quay lại app: token hiện tại không hỏi quyền, null khi chưa có quyền; A05 trả token đã gửi', async () => {
   assert.equal(await currentPushToken({ hasPermission: async () => true, getToken: async () => 'moi' }), 'moi');
   assert.equal(await currentPushToken({ hasPermission: async () => false, getToken: async () => 'moi' }), null);

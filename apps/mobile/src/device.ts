@@ -65,9 +65,12 @@ export type RegisterOutcome =
   | { kind: 'ok'; deviceId: string; bindingId: string; pushToken: string | null }
   /** 409 STALE_DEVICE_REGISTRATION: server đã nhận số mới hơn, bỏ yêu cầu này và không tự gửi lại */
   | { kind: 'stale' }
-  /** Phiên đã đổi trong lúc chờ: bỏ kết quả */
+  /** Phiên đã đổi hoặc có lần đăng ký mới hơn trong lúc chờ: bỏ kết quả */
   | { kind: 'cancelled' }
   | { kind: 'failed'; error: unknown };
+
+// App chỉ có một máy: lần đăng ký mới nhất thay các lần trước, kể cả khi phản hồi về đảo thứ tự (M02 bước 2)
+let latest = 0;
 
 /**
  * Một lần đăng ký A05. Kiểm tra phiên trước khi cấp số, trước khi gửi và khi nhận phản hồi.
@@ -80,19 +83,21 @@ export async function registerDevice(d: {
   deviceName: string;
   isCurrent: () => boolean;
 }): Promise<RegisterOutcome> {
-  if (!d.isCurrent()) return { kind: 'cancelled' };
+  const my = ++latest;
+  const isCurrent = () => my === latest && d.isCurrent();
+  if (!isCurrent()) return { kind: 'cancelled' };
   await d.alloc.init();
   const granted = await d.push.requestPermission().catch(() => false);
   const pushToken = granted ? await d.push.getToken().catch(() => null) : null;
-  if (!d.isCurrent()) return { kind: 'cancelled' };
+  if (!isCurrent()) return { kind: 'cancelled' };
   const { deviceId, seq } = await d.alloc.next();
   // Số đã cấp mà không gửi thì bỏ qua, hợp đồng cho phép nhảy số
-  if (!d.isCurrent()) return { kind: 'cancelled' };
+  if (!isCurrent()) return { kind: 'cancelled' };
   try {
     const res = await d.api.registerDevice({ deviceId, deviceName: d.deviceName.slice(0, 160) || 'Android', platform: 'ANDROID', pushToken, registrationSeq: seq });
-    return d.isCurrent() ? { kind: 'ok', deviceId, bindingId: res.bindingId, pushToken } : { kind: 'cancelled' };
+    return isCurrent() ? { kind: 'ok', deviceId, bindingId: res.bindingId, pushToken } : { kind: 'cancelled' };
   } catch (error) {
-    if (!d.isCurrent()) return { kind: 'cancelled' };
+    if (!isCurrent()) return { kind: 'cancelled' };
     return (error as { body?: { code?: string } }).body?.code === 'STALE_DEVICE_REGISTRATION' ? { kind: 'stale' } : { kind: 'failed', error };
   }
 }

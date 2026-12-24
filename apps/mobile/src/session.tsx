@@ -89,10 +89,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const my = gen;
     setDevice('registering');
     const out = await registerDevice({ api, alloc: seq, push, deviceName, isCurrent: () => gen === my && !!saved }).catch((error) => ({ kind: 'failed' as const, error }));
-    if (gen !== my) return;
+    // 'cancelled': lần đăng ký mới hơn sẽ đặt trạng thái
+    if (gen !== my || out.kind === 'cancelled') return;
     if (out.kind === 'ok') save({ ...saved!, binding: { deviceId: out.deviceId, bindingId: out.bindingId, pushToken: out.pushToken } });
-    setDevice(out.kind === 'ok' ? 'registered' : out.kind === 'cancelled' ? 'idle' : out.kind);
+    setDevice(out.kind === 'ok' ? 'registered' : out.kind);
   }, []);
+
+  // Token hiện tại khác token của A05 thành công gần nhất (đổi lúc app tắt, cài bản FCM đè bản MOCK, vừa bật quyền
+  // thông báo) thì đăng ký lại với số mới (M05). Token không đổi thì không gửi gì.
+  const recheckToken = useCallback(async () => {
+    const my = gen;
+    const now = await currentPushToken(push);
+    if (gen === my && saved?.binding && saved.binding.pushToken !== now) void register();
+  }, [register]);
 
   useEffect(() => {
     onExpired = () => {
@@ -108,16 +117,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         gen++;
         save(s);
         setUser(s.user);
-        // Lần trước chưa đăng ký xong thì đăng ký lại; đã có binding thì giữ
-        if (s.binding) setDevice('registered');
-        else register();
+        // Lần trước chưa đăng ký xong thì đăng ký lại; đã có binding thì giữ, chỉ kiểm tra token
+        // (khởi động nguội không có sự kiện AppState nên kiểm tra ở đây)
+        if (s.binding) {
+          setDevice('registered');
+          void recheckToken();
+        } else register();
       }
       setReady(true);
     });
     return () => {
       alive = false;
     };
-  }, [register]);
+  }, [register, recheckToken]);
 
   // Token FCM đổi trong lúc đăng nhập: đăng ký lại với số mới (MOCK không bao giờ đổi)
   useEffect(() => (user ? push.onTokenChange(() => register()) : undefined), [user, register]);
@@ -126,14 +138,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // Chỉ khi đang 'registered': lỗi hoặc stale chờ người dùng bấm thử lại, không tự lặp (M02)
   useEffect(() => {
     if (!user || device !== 'registered') return;
-    const sub = AppState.addEventListener('change', async (st) => {
-      if (st !== 'active') return;
-      const my = gen;
-      const now = await currentPushToken(push);
-      if (gen === my && saved?.binding && saved.binding.pushToken !== now) void register();
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'active') void recheckToken();
     });
     return () => sub.remove();
-  }, [user, device, register]);
+  }, [user, device, recheckToken]);
 
   const value = useMemo<SessionValue>(
     () => ({
@@ -165,7 +174,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         save(null);
         setUser(null);
         setDevice('idle');
-        setNotice(unbound ? null : 'Đã đăng xuất nhưng chưa xác minh gỡ máy khỏi tài khoản (mất mạng hoặc máy chưa đăng ký xong). Nhờ ADMIN kiểm tra thiết bị trước khi dùng chung máy.');
+        // Đang đăng ký lại hoặc lần gần nhất lỗi: server có thể đã cấp binding mới mà app chưa biết, A02 trả 204 cũng chưa chắc đã gỡ
+        setNotice(unbound && device === 'registered' ? null : 'Đã đăng xuất nhưng chưa xác minh gỡ máy khỏi tài khoản (mất mạng hoặc máy chưa đăng ký xong). Nhờ ADMIN kiểm tra thiết bị trước khi dùng chung máy.');
       },
     }),
     [user, ready, device, notice, register],

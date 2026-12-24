@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ApiError, createApi, toQuery, type HttpRequest } from './api.ts';
+import { ApiError, createApi, fetchTransport, toQuery, type HttpRequest } from './api.ts';
 import { OPERATIONS } from './operations.ts';
 
 test('query T02: bỏ giá trị trống, status nối dấu phẩy', () => {
@@ -73,6 +73,31 @@ test('mã ngoài giữ số 0 đầu; T04 bỏ dueAt khi không truyền', async
   await api.assign(1, { expectedVersion: 3, ftUserId: 32 });
   assert.equal(sent[0].path, '/tickets?woCode=00042');
   assert.deepEqual(sent[1].body, { expectedVersion: 3, ftUserId: 32 });
+});
+
+test('fetchTransport: máy chủ không trả lời thì hủy khi quá hạn; người gọi hủy vẫn hủy được', async (t) => {
+  // fetch giả không bao giờ trả lời, chỉ dừng khi signal bị hủy (như Wi-Fi rớt giữa chừng)
+  const hang = (_url: string, init: { signal: AbortSignal }) =>
+    new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(Object.assign(new Error('Aborted'), { name: 'AbortError' }))));
+  t.mock.method(globalThis, 'fetch', hang);
+  const started = Date.now();
+  await assert.rejects(fetchTransport('http://x', 20)({ method: 'GET', path: '/tickets', headers: {} }), { name: 'AbortError' });
+  assert.ok(Date.now() - started < 1000);
+  const ac = new AbortController();
+  const p = fetchTransport('http://x', 60_000)({ method: 'GET', path: '/tickets', headers: {}, signal: ac.signal });
+  ac.abort();
+  await assert.rejects(p, { name: 'AbortError' });
+});
+
+test('fetchTransport: 200 nhưng đứt giữa chừng thì báo lỗi, không coi là thành công; lỗi không phải JSON vẫn giữ mã HTTP', async (t) => {
+  let res = new Response('{"ticketId":1,', { status: 200 });
+  t.mock.method(globalThis, 'fetch', async () => res);
+  const api = createApi(fetchTransport('http://x'), () => 'jwt');
+  await assert.rejects(api.getTicket(1), (e) => !(e instanceof ApiError)); // màn hình xử lý như mất phản hồi
+  res = new Response('<html>', { status: 502 });
+  await assert.rejects(api.getTicket(1), (e) => e instanceof ApiError && e.status === 502);
+  res = new Response(null, { status: 204 });
+  assert.equal(await api.logout(), undefined);
 });
 
 test('lỗi giữ nguyên dạng hợp đồng; lỗi không phải JSON vẫn thành ApiError', async () => {
