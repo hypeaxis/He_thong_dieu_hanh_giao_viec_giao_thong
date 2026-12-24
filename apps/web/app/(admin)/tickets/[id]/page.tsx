@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import {
@@ -18,6 +18,7 @@ import {
   type WoDetail,
 } from '@wo/shared';
 import { CD_ACTION_LABEL, TicketActionDialog, type CdAction } from '@/components/TicketActionDialog';
+import { linksNeedRenew } from '@/lib/image-links';
 import { LoadState } from '@/lib/load-state';
 import { useApiData, useSession } from '@/lib/session';
 
@@ -54,6 +55,10 @@ function TicketDetail({ ticketId }: { ticketId: number }) {
   const [seen, setSeen] = useState<number>();
   const [action, setAction] = useState<CdAction | null>(null);
   const [notice, setNotice] = useState('');
+  // Cùng version thì chỉ khác link ảnh (backend ký link mới mỗi lần T03): chỉ lấy bản mới khi ảnh lỗi hoặc link sắp hết hạn,
+  // nếu không trình duyệt tải lại mọi ảnh sau mỗi 5 giây (W03: làm mới link hết hạn một lần)
+  const [wantFresh, setWantFresh] = useState(false);
+  const retried = useRef(new Set<string>());
   // Next giữ trạng thái trang đã rời (Activity ẩn): lúc rời thì đóng hộp thoại và bỏ phiên bản đã xem, quay lại thấy bản mới nhất
   useEffect(
     () => () => {
@@ -63,10 +68,21 @@ function TicketDetail({ ticketId }: { ticketId: number }) {
     },
     [],
   );
-  if (data && data !== snap && data.version <= (seen ?? data.version)) {
+  if (data && data !== snap && data.version <= (seen ?? data.version) && (data.version !== snap?.version || wantFresh || linksNeedRenew(snap, data))) {
     setSnap(data);
+    setWantFresh(false);
     if (seen === undefined) setSeen(data.version);
   }
+  const refreshImages = () => {
+    setWantFresh(true);
+    reload();
+  };
+  // Ảnh lỗi chỉ tự thử lại một lần theo objectKey, MinIO hỏng thật thì không lặp
+  const onImageError = (key: string) => {
+    if (retried.current.has(key)) return;
+    retried.current.add(key);
+    refreshImages();
+  };
 
   if (!snap) {
     // 404: WO không tồn tại (FT xem WO người khác cũng nhận 404, nhưng FT không vào được web)
@@ -119,7 +135,7 @@ function TicketDetail({ ticketId }: { ticketId: number }) {
       <div className="detail">
         <div className="stack">
           <Info wo={snap} />
-          <Evidences wo={snap} reload={reload} />
+          <Evidences wo={snap} refresh={refreshImages} onImageError={onImageError} />
           <Alarms wo={snap} />
         </div>
         <div className="stack">
@@ -182,7 +198,7 @@ function Info({ wo }: { wo: WoDetail }) {
 }
 
 /** Bằng chứng mới nhất trước; lý do không duyệt nằm đúng lượt của nó, không dùng lastReworkReason */
-function Evidences({ wo, reload }: { wo: WoDetail; reload: () => void }) {
+function Evidences({ wo, refresh, onImageError }: { wo: WoDetail; refresh: () => void; onImageError: (objectKey: string) => void }) {
   const list = [...wo.evidences].sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
   return (
     <section className="card stack">
@@ -200,12 +216,12 @@ function Evidences({ wo, reload }: { wo: WoDetail; reload: () => void }) {
                 img.getUrl ? (
                   <a key={img.objectKey} href={img.getUrl} target="_blank" rel="noreferrer">
                     {/* eslint-disable-next-line @next/next/no-img-element -- link MinIO ký sẵn, không qua tối ưu ảnh của Next */}
-                    <img src={img.getUrl} alt={`Ảnh ${i + 1}, lượt ${e.assignmentNo}`} />
+                    <img src={img.getUrl} alt={`Ảnh ${i + 1}, lượt ${e.assignmentNo}`} onError={() => onImageError(img.objectKey)} />
                   </a>
                 ) : (
                   <span key={img.objectKey} className="error">
                     Ảnh {i + 1} chưa tải được ({img.errorCode ?? 'không có link'}).{' '}
-                    <button className="link" onClick={reload}>
+                    <button className="link" onClick={refresh}>
                       Thử lại
                     </button>
                   </span>

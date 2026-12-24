@@ -29,6 +29,8 @@ Không có backend giả riêng. Client trong `packages/shared` nhận một tra
 | `EXPO_PUBLIC_API_BASE_URL` | IP LAN của máy chạy backend, ví dụ `http://192.168.1.20:8080` |
 | `EXPO_PUBLIC_PUSH_PROVIDER` | `MOCK` (mặc định) hoặc `FCM`; đổi giá trị phải build lại bản native |
 
+Chạy với backend thật (nhánh `nam/BE`, cổng 8080): đặt hai biến `…_DATA_MODE=HTTP` và `…_API_BASE_URL` trong `apps/web/.env.local`, `apps/mobile/.env.local` rồi khởi động lại web và Metro. Mở web bằng đúng `http://localhost:3000` (backend chỉ cho nguồn này). Điện thoại cắm USB thì dùng `http://127.0.0.1:8080` và `adb reverse` cho cổng 8081, 8080, 9000 (MinIO, để tải ảnh).
+
 Tài khoản mẫu ở chế độ FIXTURE: `admin.demo`, `cd.demo` (web), `ft.a`, `ft.b`, `ft.d` (app), mật khẩu `fixture-pass-1`. Dữ liệu mẫu chỉ sống trong bộ nhớ: tải lại trang web hay mở lại app là về trạng thái đầu. Kết quả chạy FIXTURE không tính là đã ghép với backend.
 
 Web giữ JWT trong bộ nhớ của tab (W01, file 07): tải lại trang thì đăng nhập lại.
@@ -45,6 +47,17 @@ Web giữ JWT trong bộ nhớ của tab (W01, file 07): tải lại trang thì 
 Chỉ cần build lại APK khi đổi gói có mã native hoặc plugin trong `app.json`, ví dụ ngày 2 thêm `expo-crypto`, `expo-device`, `expo-image-picker`, `expo-image-manipulator`. Đổi code JS thì Metro tự nạp, không cần build.
 
 Bản MOCK không gắn mã native Firebase: `app.config.js` bỏ plugin, `react-native.config.js` bỏ autolinking.
+
+### Bản release để demo
+
+Bản dev khi mở lại có thể dừng ở màn chọn máy chủ của Expo và cần Metro đang chạy. Demo thì dùng bản release: JS nằm sẵn trong APK, chạm thông báo là vào thẳng app.
+
+1. Đặt `apps/mobile/.env.local` trước khi build: địa chỉ API và chế độ FCM/MOCK được gắn cứng vào APK, đổi thì phải build lại.
+2. Trong `apps/mobile`: `npx expo prebuild --platform android --no-clean` (giữ `local.properties` và phần đã build).
+3. `cd android` rồi `.\gradlew assembleRelease "-Pandroid.cmakeVersion=3.31.6" -PreactNativeArchitectures=arm64-v8a`.
+4. `adb install -r app\build\outputs\apk\release\app-release.apk`. Bản này thay bản dev (cùng package, cùng khóa ký debug), giữ phiên đăng nhập.
+
+`plugins/with-demo-android.js` thêm ba thứ vào bản native: kênh thông báo ưu tiên cao `wo_assignments` (mã kênh khai ở `firebase.json`), quyền gọi `http://` cho bản release, và giữ intent của thông báo để chạm vào là mở đúng WO cả khi Android đã giết app chạy nền.
 
 ## Thông báo đẩy (Firebase)
 

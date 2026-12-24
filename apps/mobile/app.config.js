@@ -1,6 +1,7 @@
 // Bản MOCK phải build được khi chưa có cấu hình Google (M01, file 08).
 // EXPO_PUBLIC_PUSH_PROVIDER=FCM và có google-services.json thì mới gắn Firebase vào bản native.
 // Đổi biến này phải prebuild và build lại; đổi biến JS lúc chạy không đổi binary.
+/* global __dirname */
 const fs = require('node:fs');
 const path = require('node:path');
 

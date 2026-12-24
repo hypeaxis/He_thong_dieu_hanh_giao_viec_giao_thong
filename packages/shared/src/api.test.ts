@@ -100,6 +100,15 @@ test('fetchTransport: 200 nhưng đứt giữa chừng thì báo lỗi, không c
   assert.equal(await api.logout(), undefined);
 });
 
+test('A02 chỉ gửi deviceId và bindingId, backend trả 400 khi có trường thừa', async () => {
+  const sent: unknown[] = [];
+  const api = createApi(async (r) => (sent.push(JSON.parse(JSON.stringify(r.body))), { status: 204 }), () => 'jwt');
+  const binding = { deviceId: 'd', bindingId: 'b', pushToken: 't' }; // dạng app lưu trong phiên
+  await api.logout(binding);
+  await api.logout();
+  assert.deepEqual(sent, [{ deviceId: 'd', bindingId: 'b' }, {}]);
+});
+
 test('lỗi giữ nguyên dạng hợp đồng; lỗi không phải JSON vẫn thành ApiError', async () => {
   const body = { code: 'VERSION_CONFLICT', message: 'WO đã thay đổi. Hãy tải lại.', fieldErrors: [], currentVersion: 7, traceId: 'demo-41' };
   const api = createApi(async () => ({ status: 409, body }), () => 'jwt');

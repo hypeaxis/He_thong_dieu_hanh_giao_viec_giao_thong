@@ -107,7 +107,7 @@ export default function UsersPage() {
                   return (
                     <tr key={`d${d.id}`}>
                       {i === 0 && <td rowSpan={devices.length}>{who}</td>}
-                      <td>
+                      <td className="wrap">
                         {d.deviceName}
                         <div className="muted">{d.deviceId}</div>
                       </td>

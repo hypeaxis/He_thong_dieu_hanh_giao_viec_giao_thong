@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ApiError, formatDue, vnInputToIso, vnInputValue, type Action, type Wo, type WoDetail } from '@wo/shared';
+import { allowedActions, ApiError, formatDue, STATUS_LABEL, vnInputToIso, vnInputValue, type Action, type Wo, type WoDetail } from '@wo/shared';
 import { ActiveFtPicker } from '@/components/ActiveFtPicker';
 import { useSession } from '@/lib/session';
 
@@ -53,13 +53,15 @@ export function TicketActionDialog({
     if (ref.current && !ref.current.open) ref.current.showModal();
   }, []);
 
+  // Người khác đã xử lý trước: bản mới không còn ở bước này, gửi nữa chỉ nhận 409
+  const gone = !busy && !allowedActions(wo.status, 'CD').includes(action);
   const needsReason = action === 'reject' || action === 'approve_not_ok';
   const needsFt = action === 'assign' || action === 'approve_not_ok';
   const needsDue = action === 'assign' && wo.dueAt === null;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (busy || stale) return;
+    if (busy || stale || gone) return;
     const errs: Errors = {};
     const r = reason.trim();
     if (needsReason && (r.length < 1 || r.length > 500)) errs.reason = 'Nhập lý do (1–500 ký tự).';
@@ -155,13 +157,18 @@ export function TicketActionDialog({
             rồi mới gửi lệnh.
           </p>
         )}
-        {errors.form && (
+        {gone && !stale && (
+          <p className="error" role="alert">
+            WO đang ở bước “{STATUS_LABEL[wo.status]}”, không còn thực hiện được lệnh này.
+          </p>
+        )}
+        {errors.form && !gone && (
           <p className="error" role="alert">
             {errors.form}
           </p>
         )}
         <div className="actions">
-          <button type="submit" disabled={busy || stale}>
+          <button type="submit" disabled={busy || stale || gone}>
             {busy ? 'Đang gửi…' : CD_ACTION_LABEL[action]}
           </button>
           <button type="button" className="secondary" onClick={() => ref.current?.close()}>

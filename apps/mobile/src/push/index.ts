@@ -40,13 +40,10 @@ export function mockPush(url: string) {
 }
 
 /** MOCK: backend chỉ ghi đích gửi, máy không nhận thật (file 10 mục 3) */
-const mockAdapter = (installId: () => string | null): PushAdapter => ({
+const mockAdapter = (installId: () => Promise<string>): PushAdapter => ({
   requestPermission: async () => true,
   hasPermission: async () => true,
-  getToken: async () => {
-    const id = installId();
-    return id ? 'mock-' + id : null;
-  },
+  getToken: async () => 'mock-' + (await installId()),
   onTokenChange: noop,
   onForeground: (cb) => on(mock.fg, cb),
   onOpened(cb) {
@@ -56,8 +53,11 @@ const mockAdapter = (installId: () => string | null): PushAdapter => ({
   },
 });
 
-/** installId: deviceId của bản cài (M02 cấp), dùng làm token giả riêng theo máy */
-export function createPushAdapter(installId: () => string | null): PushAdapter {
+/**
+ * installId: deviceId của bản cài (M02 cấp), dùng làm token giả riêng theo máy. Phải chờ đọc xong: trả null lúc mở app
+ * thì tưởng token đã đổi, tự đăng ký lại và gắn lại máy ADMIN vừa gỡ.
+ */
+export function createPushAdapter(installId: () => Promise<string>): PushAdapter {
   // Nạp lười: bản MOCK không có Firebase native, import tĩnh sẽ hỏng lúc chạy
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   return PUSH_PROVIDER === 'FCM' ? require('./fcm').fcmAdapter : mockAdapter(installId);

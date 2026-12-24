@@ -24,7 +24,8 @@ export default function LoginPage() {
       if (u.role === 'FT') setError('Tài khoản FT dùng app trên điện thoại, không đăng nhập web.');
       else router.replace(u.role === 'CD' ? '/tickets?status=WAITING_CD' : '/dashboard');
     } catch (err) {
-      setError(err instanceof ApiError && err.status === 401 ? 'Sai tài khoản hoặc mật khẩu.' : 'Không kết nối được máy chủ. Thử lại.');
+      // 422: tên hoặc mật khẩu sai độ dài, chắc chắn không phải tài khoản thật
+      setError(err instanceof ApiError && [401, 422].includes(err.status) ? 'Sai tài khoản hoặc mật khẩu.' : 'Không kết nối được máy chủ. Thử lại.');
     } finally {
       setBusy(false);
     }

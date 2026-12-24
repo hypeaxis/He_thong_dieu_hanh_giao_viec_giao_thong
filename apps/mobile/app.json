@@ -29,6 +29,7 @@
     "plugins": [
       "@react-native-firebase/app",
       "@react-native-firebase/messaging",
+      "./plugins/with-demo-android",
       "expo-router",
       "expo-secure-store",
       [

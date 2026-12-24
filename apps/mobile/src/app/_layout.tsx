@@ -1,3 +1,4 @@
+import { KeyboardAvoidingView } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { PushBridge } from '../push/PushBridge';
@@ -34,7 +35,10 @@ function Routes() {
 export default function RootLayout() {
   return (
     <SessionProvider>
-      <Routes />
+      {/* Android vẽ tràn viền nên adjustResize không co màn hình, bàn phím che nút gửi. Bọc cả màn (kể cả đầu trang) để không phải tính bù chiều cao */}
+      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
+        <Routes />
+      </KeyboardAvoidingView>
       <PushBridge />
       <StatusBar style="dark" />
     </SessionProvider>

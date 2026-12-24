@@ -15,13 +15,11 @@ export const MAX_SEQ = 999_999_999_999_999;
  */
 export function createSeqAllocator(store: KeyValueStore, newId: () => string) {
   let queue: Promise<unknown> = Promise.resolve();
-  let deviceId: string | null = null;
 
   async function read(): Promise<{ deviceId: string; seq: number }> {
     try {
       const v = JSON.parse((await store.get(KEY)) ?? 'null');
       if (typeof v?.deviceId === 'string' && v.deviceId && Number.isSafeInteger(v.seq) && v.seq >= 0) {
-        deviceId = v.deviceId;
         return v;
       }
     } catch {
@@ -30,7 +28,6 @@ export function createSeqAllocator(store: KeyValueStore, newId: () => string) {
     // Mất cặp thì tạo cặp mới bắt đầu từ 0, không đặt lại số trên deviceId cũ (M02 bước 1)
     const fresh = { deviceId: newId(), seq: 0 };
     await store.set(KEY, JSON.stringify(fresh));
-    deviceId = fresh.deviceId;
     return fresh;
   }
 
@@ -42,8 +39,6 @@ export function createSeqAllocator(store: KeyValueStore, newId: () => string) {
   };
 
   return {
-    /** deviceId đã đọc, null trước lần đọc đầu */
-    deviceId: () => deviceId,
     /** Đọc (hoặc tạo) cặp mà không tăng số: token giả MOCK cần deviceId trước khi cấp số */
     init: () => enqueue(async () => (await read()).deviceId),
     next(): Promise<{ deviceId: string; seq: number }> {

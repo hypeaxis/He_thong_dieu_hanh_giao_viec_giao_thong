@@ -154,7 +154,8 @@ export function createApi(transport: Transport, getToken: () => string | null | 
   const api = {
     // A01–A09
     login: (req: LoginRequest, o?: CallOptions) => call<LoginResponse>('POST', '/auth/login', req, { ...o, anonymous: true }),
-    logout: (req: LogoutRequest = {}, o?: CallOptions) => post<void>('/auth/logout', req, o),
+    // Chỉ gửi hai trường của hợp đồng: người gọi truyền cả binding đã lưu (có pushToken) thì backend trả 400 vì trường thừa, máy không được gỡ
+    logout: ({ deviceId, bindingId }: LogoutRequest = {}, o?: CallOptions) => post<void>('/auth/logout', { deviceId, bindingId }, o),
     listUsers: (q: UserFilter = {}, o?: CallOptions) => get<Page<User>>('/users' + toQuery(q), o),
     createUser: (req: CreateUserRequest, o?: CallOptions) => post<User>('/users', req, o),
     registerDevice: (req: RegisterDeviceRequest, o?: CallOptions) => post<RegisteredDevice>('/devices', req, o),

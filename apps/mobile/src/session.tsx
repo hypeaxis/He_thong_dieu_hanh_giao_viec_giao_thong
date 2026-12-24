@@ -36,7 +36,7 @@ let gen = 0;
 
 const seq = createSeqAllocator({ get: (k) => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v) }, Crypto.randomUUID);
 /** Cổng thông báo duy nhất của app (M01); PushBridge dùng để nhận và mở thông báo */
-export const push = createPushAdapter(() => seq.deviceId());
+export const push = createPushAdapter(() => seq.init());
 const deviceName = Device.deviceName ?? [Device.manufacturer, Device.modelName].filter(Boolean).join(' ');
 
 function save(s: Saved | null) {

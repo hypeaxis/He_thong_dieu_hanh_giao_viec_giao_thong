@@ -21,7 +21,8 @@ export default function LoginScreen() {
       // FT: phiên đổi thì <Redirect> bên dưới đưa sang /jobs
       if (u.role !== 'FT') setError('App chỉ dành cho FT. ADMIN và CD dùng web quản trị.');
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 401 ? 'Sai tài khoản hoặc mật khẩu.' : 'Không kết nối được máy chủ. Thử lại.');
+      // 422: tên hoặc mật khẩu sai độ dài, chắc chắn không phải tài khoản thật
+      setError(e instanceof ApiError && [401, 422].includes(e.status) ? 'Sai tài khoản hoặc mật khẩu.' : 'Không kết nối được máy chủ. Thử lại.');
     } finally {
       setBusy(false);
     }
