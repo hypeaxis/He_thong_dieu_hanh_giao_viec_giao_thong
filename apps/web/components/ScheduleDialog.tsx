@@ -59,7 +59,8 @@ export function ScheduleDialog({ schedule, latest, onDone, onClose, reload }: { 
   }
 
   return (
-    <dialog ref={ref} className="card" aria-labelledby="sch-title" onClose={onClose}>
+    // Đang lưu thì không đóng, như TicketActionDialog
+    <dialog ref={ref} className="card" aria-labelledby="sch-title" closedby={busy ? 'none' : undefined} onClose={onClose}>
       <form className="form" onSubmit={submit} noValidate>
         <h2 id="sch-title">{base ? 'Sửa lịch' : 'Thêm lịch'}</h2>
         <Field label="Tên việc (bắt buộc)" error={errors.title}>
@@ -109,7 +110,7 @@ export function ScheduleDialog({ schedule, latest, onDone, onClose, reload }: { 
           <button type="submit" disabled={busy || stale}>
             {busy ? 'Đang lưu…' : 'Lưu'}
           </button>
-          <button type="button" className="secondary" onClick={() => ref.current?.close()}>
+          <button type="button" className="secondary" disabled={busy} onClick={() => ref.current?.close()}>
             Hủy
           </button>
         </div>

@@ -116,8 +116,8 @@ export function TicketActionDialog({
   const aria = (f: Field) => ({ 'aria-invalid': !!errors[f], 'aria-describedby': errors[f] ? `act-${f}-error` : undefined });
 
   return (
-    // Esc hoặc nút Hủy đều đóng; đóng là bỏ bản nháp
-    <dialog ref={ref} className="card" aria-labelledby="act-title" onClose={onClose}>
+    // Esc hoặc nút Hủy đều đóng; đóng là bỏ bản nháp. Đang gửi thì không đóng: lệnh không hủy được và lỗi trả về phải có chỗ hiện
+    <dialog ref={ref} className="card" aria-labelledby="act-title" closedby={busy ? 'none' : undefined} onClose={onClose}>
       <form className="form" onSubmit={submit} noValidate>
         <h2 id="act-title">
           {CD_ACTION_LABEL[action]} {wo.woCode}
@@ -171,7 +171,7 @@ export function TicketActionDialog({
           <button type="submit" disabled={busy || stale || gone}>
             {busy ? 'Đang gửi…' : CD_ACTION_LABEL[action]}
           </button>
-          <button type="button" className="secondary" onClick={() => ref.current?.close()}>
+          <button type="button" className="secondary" disabled={busy} onClick={() => ref.current?.close()}>
             Hủy
           </button>
         </div>

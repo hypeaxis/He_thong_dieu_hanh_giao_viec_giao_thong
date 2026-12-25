@@ -265,3 +265,31 @@ test('thêm nhân viên: tên trùng báo cạnh ô và giữ nội dung, sửa 
   await press('Thêm nhân viên');
   await screen.findByText(/Đã thêm FT FT C \(ft.c\)/);
 });
+
+test.each([
+  ['duyệt WO', 'cd.demo', <Detail key="d" />, 'Duyệt đóng', 'Duyệt đóng', '/tickets/105/approve'],
+  ['sửa lịch', 'admin.demo', <Schedules key="s" />, 'Sửa', 'Lưu', '/schedules/7'],
+])('%s: đang gửi thì không đóng được hộp thoại, máy chủ từ chối thì thấy lý do', async (_, username, ui, openName, sendName, path) => {
+  const real = fixture();
+  let answer = () => {};
+  h.transport = async (req) => {
+    if (req.path !== path) return real(req);
+    await new Promise<void>((r) => (answer = r));
+    return { status: 422, body: { code: 'VALIDATION_ERROR', message: 'Máy chủ từ chối', fieldErrors: [], currentVersion: null, traceId: 't' } } as never;
+  };
+  h.params = { id: '105' };
+  await open(username, ui);
+  await screen.findByRole('button', { name: openName });
+  await press(openName);
+  const box = screen.getByRole('dialog');
+  if (openName === 'Sửa') type(/Tên việc/, 'Tên mới');
+  await press(sendName, within(box));
+  // closedby="none": Esc không đóng. Chặn sự kiện cancel không đủ, Chrome vẫn đóng ở lần Esc thứ hai
+  expect(box.getAttribute('closedby')).toBe('none');
+  await press('Hủy', within(box));
+  await act(async () => answer());
+  expect(within(box).getByText('Máy chủ từ chối')).toBeTruthy();
+  expect(box.getAttribute('closedby')).toBeNull();
+  await press('Hủy', within(box));
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
