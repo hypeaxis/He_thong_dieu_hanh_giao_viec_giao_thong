@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import {
   ApiError,
+  SEVERITY_LABEL,
   SOURCE_LABEL,
   STATUS_LABEL,
   allowedActions,
@@ -12,7 +13,6 @@ import {
   formatTime,
   isOverdue,
   type EventAction,
-  type Severity,
   type TicketEvent,
   type Wo,
   type WoDetail,
@@ -34,9 +34,6 @@ const EVENT_LABEL: Record<EventAction, string> = {
   REASSIGNED: 'Không duyệt, giao lại',
   APPROVED: 'Duyệt đóng',
 };
-
-// Quy đổi theo câu #13: nghiêm trọng, cao, trung bình, thấp
-const SEVERITY_LABEL: Record<Severity, string> = { CRITICAL: 'Nghiêm trọng', MAJOR: 'Cao', MINOR: 'Trung bình', WARNING: 'Thấp' };
 
 const REASON_LABEL: Record<string, string> = { SCHEDULE_FT_INACTIVE: 'FT trong lịch không còn hoạt động, chờ CD giao' };
 

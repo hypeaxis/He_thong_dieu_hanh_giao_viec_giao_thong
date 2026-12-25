@@ -1,12 +1,13 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { ApiError, formatTime, type Device, type TestPushResult } from '@wo/shared';
+import { NewUserForm } from '@/components/NewUserForm';
 import { LoadState } from '@/lib/load-state';
 import { useApiData, useSession } from '@/lib/session';
 
-// W06 phần máy: A03 liệt kê FT, A06 theo User.id, A07/A08 theo Device.id (số), không dùng deviceId.
-// Tạo người dùng (A04) tạm gác theo phạm vi demo chỉ luồng tạo tay.
+// W06: A03 liệt kê CD và FT, A04 thêm người, A06 theo User.id, A07/A08 theo Device.id (số), không dùng deviceId.
 
 /** 202 không có nghĩa máy đã nhận: chỉ báo đã ghi mô phỏng hoặc đã xếp hàng (W06) */
 const RESULT_TEXT: Record<TestPushResult['result'], string> = {
@@ -18,11 +19,12 @@ type RowNote = { ok: boolean; text: string };
 
 export default function UsersPage() {
   const { api } = useSession();
-  // shortcut: lấy một trang 100 FT, mỗi FT một lần A06; demo có vài FT, khi đông người thì thêm phân trang
+  // shortcut: lấy một trang 100 người, mỗi FT một lần A06; demo có vài người, khi đông người thì thêm phân trang
   const { data, error, loading, reload } = useApiData(
     async (api, signal) => {
-      const fts = await api.listUsers({ role: 'FT', size: 100 }, { signal });
-      return Promise.all(fts.items.map(async (u) => ({ user: u, devices: (await api.listDevices(u.id, { size: 20 }, { signal })).items })));
+      const people = await api.listUsers({ size: 100 }, { signal });
+      // Chỉ FT có máy: CD dùng web, không đăng ký thiết bị
+      return Promise.all(people.items.map(async (u) => ({ user: u, devices: u.role === 'FT' ? (await api.listDevices(u.id, { size: 20 }, { signal })).items : [] })));
     },
     [],
     5000,
@@ -30,6 +32,8 @@ export default function UsersPage() {
   // Kết quả từng dòng máy giữ qua các lần tự làm mới
   const [notes, setNotes] = useState<Record<number, RowNote>>({});
   const [busy, setBusy] = useState<number | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [added, setAdded] = useState('');
 
   const errText = (e: unknown) => (e instanceof ApiError ? e.body.message : 'Không kết nối được máy chủ.');
 
@@ -57,7 +61,24 @@ export default function UsersPage() {
     <>
       <div className="page-head">
         <h1>Nhân viên và thiết bị</h1>
+        {!adding && <button onClick={() => (setAdding(true), setAdded(''))}>Thêm nhân viên</button>}
       </div>
+      {adding && (
+        <NewUserForm
+          reload={reload}
+          onCancel={() => setAdding(false)}
+          onDone={(u) => {
+            setAdding(false);
+            setAdded(`Đã thêm ${u.role} ${u.fullName} (${u.username}).${u.role === 'FT' ? ' Máy sẽ hiện sau khi FT đăng nhập app.' : ''}`);
+            reload();
+          }}
+        />
+      )}
+      {added && (
+        <p className="card" role="status">
+          {added}
+        </p>
+      )}
       <p className="muted">
         Mỗi FT nên có đúng một máy đang hoạt động. Gửi thử chỉ kiểm tra đường gửi tới máy, tách khỏi thông báo nghiệp vụ. Tự làm mới mỗi 5 giây.
       </p>
@@ -78,18 +99,23 @@ export default function UsersPage() {
               {data.length === 0 && (
                 <tr>
                   <td colSpan={5} className="muted">
-                    Chưa có FT nào.
+                    Chưa có nhân viên nào.
                   </td>
                 </tr>
               )}
               {data.flatMap(({ user: u, devices }) => {
                 const who = (
                   <>
-                    <strong>{u.fullName}</strong>
+                    <strong>{u.fullName}</strong> <span className="badge off">{u.role}</span>
                     <div className="muted">
                       {u.username}
                       {!u.isActive && ' · ngừng hoạt động'}
                     </div>
+                    {u.role === 'FT' && (
+                      <Link className="textlink" href={`/users/${u.id}/history`}>
+                        Lịch sử làm việc
+                      </Link>
+                    )}
                   </>
                 );
                 if (devices.length === 0)
@@ -97,7 +123,7 @@ export default function UsersPage() {
                     <tr key={`u${u.id}`}>
                       <td>{who}</td>
                       <td colSpan={4} className="muted">
-                        Chưa có máy. FT đăng nhập app thì máy tự đăng ký.
+                        {u.role === 'FT' ? 'Chưa có máy. FT đăng nhập app thì máy tự đăng ký.' : 'CD dùng web, không đăng ký máy.'}
                       </td>
                     </tr>,
                   ];

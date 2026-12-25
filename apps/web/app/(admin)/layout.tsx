@@ -4,14 +4,17 @@ import { useEffect, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import type { Role } from '@wo/shared';
+import { ActiveFtPicker } from '@/components/ActiveFtPicker';
 import { canOpen } from '@/lib/routes';
 import { useSession } from '@/lib/session';
 
-// Menu theo quyền; thêm mục khi làm xong màn tương ứng (W02–W07, file 07). Quyền vào trang xem lib/routes.ts
+// Menu theo quyền (W02–W07, file 07). Quyền vào trang xem lib/routes.ts
 const NAV: { href: string; label: string; roles: Role[] }[] = [
   { href: '/dashboard', label: 'Dashboard', roles: ['ADMIN', 'CD'] },
   { href: '/tickets', label: 'Danh sách WO', roles: ['ADMIN', 'CD'] },
+  { href: '/schedules', label: 'Việc định kỳ', roles: ['ADMIN'] },
   { href: '/users', label: 'Nhân viên và thiết bị', roles: ['ADMIN'] },
+  { href: '/upstream', label: 'Mô phỏng nguồn', roles: ['ADMIN', 'CD'] },
 ];
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
@@ -55,6 +58,13 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
             {n.label}
           </Link>
         ))}
+        {/* ADMIN mở lịch sử từ dòng FT ở trang Nhân viên; CD không vào trang đó nên chọn FT ngay trên menu (W01) */}
+        {user.role === 'CD' && (
+          <label>
+            Lịch sử làm việc FT
+            <ActiveFtPicker value={Number(/^\/users\/(\d+)\/history/.exec(pathname)?.[1]) || undefined} onChange={(ft) => ft && router.push(`/users/${ft}/history`)} keepInactive />
+          </label>
+        )}
       </nav>
       <main className="page">
         {!allowed && <p className="error">Bạn không có quyền xem trang này.</p>}

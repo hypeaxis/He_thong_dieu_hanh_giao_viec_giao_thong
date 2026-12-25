@@ -6,7 +6,7 @@ import { ApiError, FIXTURE_PASSWORD } from '@wo/shared';
 import { useSession } from '@/lib/session';
 
 export default function LoginPage() {
-  const { login, dataMode } = useSession();
+  const { login, dataMode, expired } = useSession();
   const router = useRouter();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -44,6 +44,11 @@ export default function LoginPage() {
           Mật khẩu
           <input name="password" type="password" autoComplete="current-password" required />
         </label>
+        {expired && !error && (
+          <p role="alert" className="error">
+            Phiên đã hết hạn. Đăng nhập lại để làm tiếp.
+          </p>
+        )}
         {error && (
           <p role="alert" className="error">
             {error}

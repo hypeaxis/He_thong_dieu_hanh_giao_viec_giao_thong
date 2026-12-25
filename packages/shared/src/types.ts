@@ -29,6 +29,8 @@ export const SOURCE_LABEL: Record<Source, string> = { ALARM: 'Cảnh báo', MANU
 export type Priority = 'P1' | 'P2' | 'P3' | 'P4';
 export type Severity = 'CRITICAL' | 'MAJOR' | 'MINOR' | 'WARNING';
 
+export const SEVERITY_LABEL: Record<Severity, string> = { CRITICAL: 'Nghiêm trọng', MAJOR: 'Cao', MINOR: 'Trung bình', WARNING: 'Thấp' };
+
 /** Bảng quy đổi tạm, câu #13 */
 export const SEVERITY_PRIORITY: Record<Severity, Priority> = {
   CRITICAL: 'P1',
@@ -312,14 +314,6 @@ export interface UploadSlot {
 export type ApproveRequest =
   | { expectedVersion: number; decision: 'ok' }
   | { expectedVersion: number; decision: 'not_ok'; reason: string; ftUserId: number };
-
-/** Giới hạn ảnh cho T09/T10 */
-export const IMAGE_LIMITS = {
-  maxCount: 5,
-  maxBytes: 5_242_880,
-  maxPixels: 20_000_000,
-  types: ['image/jpeg', 'image/png'],
-} as const;
 
 // ---- Cảnh báo, thống kê, lịch ----
 

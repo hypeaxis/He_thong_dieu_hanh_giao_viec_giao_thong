@@ -310,6 +310,10 @@ a.card:hover {
 .table-wrap {
   overflow-x: auto;
 }
+p + .table-wrap,
+.form.card + p {
+  margin-top: 12px;
+}
 table {
   width: 100%;
   border-collapse: separate;
@@ -341,6 +345,35 @@ tbody tr:hover td {
   background: #fffaf3;
 }
 
+/* ---- Ô tích một dòng; ô chọn FT trên menu ---- */
+label.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+}
+label.check input {
+  width: 18px;
+  min-height: 0;
+}
+.sidenav label {
+  padding: 8px 14px;
+  font-weight: 500;
+}
+a.textlink {
+  color: var(--brand-text);
+  text-decoration: underline;
+}
+/* Vùng bấm của link phủ cả dòng bảng: vẫn là link thật nên bàn phím và mở tab mới dùng được */
+tr:has(a.rowlink) {
+  position: relative;
+}
+a.rowlink::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
 /* ---- Bộ lọc danh sách WO ---- */
 .filters {
   display: flex;
@@ -353,15 +386,7 @@ tbody tr:hover td {
   min-width: 160px;
 }
 .filters label.check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   min-width: 0;
-  min-height: 48px;
-}
-.filters label.check input {
-  width: 18px;
-  min-height: 0;
 }
 .search {
   display: flex;

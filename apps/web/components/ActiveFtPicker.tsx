@@ -34,7 +34,14 @@ export function ActiveFtPicker({
   id?: string;
   keepInactive?: boolean;
 }) {
-  const { data, error } = useApiData(allActiveFt, []);
+  const { data, error, reload } = useApiData(allActiveFt, []);
+  // Tải lỗi thì tự thử lại, để người dùng không phải đóng hộp thoại và mất nội dung đang nhập
+  useEffect(() => {
+    if (!error) return;
+    const t = setTimeout(reload, 5000);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [error]);
   const inactive = !!value && !!data && !data.some((u) => u.id === value);
   useEffect(() => {
     if (inactive && !keepInactive) onChange(undefined);
@@ -42,7 +49,7 @@ export function ActiveFtPicker({
   }, [inactive, keepInactive]);
   return (
     <select id={id} value={value ?? ''} required={required} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : undefined)}>
-      <option value="">{error ? 'Không tải được danh sách FT' : data ? emptyLabel : 'Đang tải FT…'}</option>
+      <option value="">{data ? emptyLabel : error ? 'Không tải được danh sách FT, đang thử lại…' : 'Đang tải FT…'}</option>
       {/* Lọc theo FT đã ngừng (URL cũ): vẫn hiện để không giả vờ là "Tất cả" */}
       {inactive && keepInactive && <option value={value}>FT mã {value} (không còn hoạt động)</option>}
       {data?.map((u) => (

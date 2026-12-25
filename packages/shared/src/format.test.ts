@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatDue, isOverdue, pushTicketId, vnInputToIso, vnInputValue } from './format.ts';
+import { formatDue, formatDuration, isOverdue, pushTicketId, vnInputToIso, vnInputValue } from './format.ts';
 
 test('ô hạn nhập theo giờ Việt Nam, đổi ra UTC bất kể múi giờ máy', () => {
   assert.equal(vnInputToIso('2026-12-21T11:00'), '2026-12-21T04:00:00.000Z');
@@ -9,6 +9,10 @@ test('ô hạn nhập theo giờ Việt Nam, đổi ra UTC bất kể múi giờ
   for (const bad of ['', '2026-12-21', '2026-02-30T10:00', '2026-12-21T25:00', '21/12/2026 11:00']) {
     assert.equal(vnInputToIso(bad), null, bad);
   }
+});
+
+test('thời gian xử lý: 1.020 giây là 00:17:00, 0 khác chưa có, quá 24 giờ không quay vòng', () => {
+  assert.deepEqual([1020, 0, null, 90_061].map(formatDuration), ['00:17:00', '00:00:00', '—', '25:01:01']);
 });
 
 test('pushTicketId: chỉ nhận loại có WO và ticketId số dương dạng chuỗi', () => {

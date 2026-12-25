@@ -13,10 +13,18 @@ Web quản trị (Next.js) và app FT (Expo, React Native) cho demo giao việc 
 npm install        # chạy ở thư mục gốc
 npm run web        # http://localhost:3000
 npm run mobile     # Metro cho dev build
-npm test           # test gói dùng chung, web và app (node --test)
+npm test           # hàm thuần: node --test; màn hình web: vitest + jsdom với dữ liệu mẫu (apps/web/test)
 ```
 
 Thêm thư viện cho app: `cd apps/mobile && npx expo install <gói>`. React được ghim 19.3.0 bằng `overrides` ở `package.json` gốc vì React Native 0.88 cần đúng bản đó; web dùng chung bản này.
+
+## Đã làm tới đâu so với kế hoạch v3.1.1
+
+| Phần | Tình trạng |
+| --- | --- |
+| Web W01–W07, gồm thêm CD/FT (A04) | Có đủ màn. Buổi demo 25/12/2026 chỉ dùng luồng tạo tay; W04, W05, W07 và A04 làm sau đó, đã thử qua trình duyệt với backend thật (`nam/BE` f060f28) cùng ngày |
+| App M01–M05, màn Cài đặt | Có đủ |
+| App: ô đếm "Sắp tới hạn" | Chưa làm: chờ chốt ngưỡng (câu #30) và bộ lọc trong hợp đồng API |
 
 ## Dữ liệu mẫu hay backend thật
 

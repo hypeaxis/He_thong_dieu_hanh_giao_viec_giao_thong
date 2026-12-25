@@ -28,17 +28,23 @@ interface SessionValue {
   user: User | null;
   api: Api;
   dataMode: 'FIXTURE' | 'HTTP';
+  /** Vừa bị đưa về đăng nhập vì phiên hết hạn (401), không phải tự đăng xuất */
+  expired: boolean;
   /** Trả user; FT bị từ chối ở web, không giữ phiên */
   login: (username: string, password: string) => Promise<User>;
-  logout: () => Promise<void>;
+  logout: () => void;
 }
 
 const Ctx = createContext<SessionValue | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [expired, setExpired] = useState(false);
   useEffect(() => {
-    onExpired = () => setUser(null);
+    onExpired = () => {
+      setUser(null);
+      setExpired(true);
+    };
   }, []);
 
   const value = useMemo<SessionValue>(
@@ -46,22 +52,24 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       user,
       api,
       dataMode: DATA_MODE,
+      expired,
       async login(username, password) {
         const res = await api.login({ username, password });
         if (res.user.role !== 'FT') {
           token = res.accessToken;
           setUser(res.user);
+          setExpired(false);
         }
         return res.user;
       },
-      async logout() {
-        // Web gửi {}: chỉ kết thúc phiên, không gỡ máy. Mất mạng vẫn xóa phiên cục bộ.
-        await api.logout().catch(() => undefined);
+      logout() {
+        // Web gửi {}: chỉ kết thúc phiên, không gỡ máy. Xóa phiên cục bộ ngay, không chờ: máy chủ treo thì dữ liệu không nằm lại trên màn hình
+        void api.logout().catch(() => undefined);
         token = null;
         setUser(null);
       },
     }),
-    [user],
+    [user, expired],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

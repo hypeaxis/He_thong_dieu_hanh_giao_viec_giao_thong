@@ -15,6 +15,10 @@ export const formatTime = (iso: string | null) => (iso ? VN.format(new Date(iso)
 /** WO chưa có hạn hiện "Chưa có hạn" */
 export const formatDue = (dueAt: string | null) => (dueAt ? VN.format(new Date(dueAt)) : 'Chưa có hạn');
 
+/** Số giây → giờ:phút:giây; 0 vẫn là 00:00:00, null → '—' */
+export const formatDuration = (sec: number | null) =>
+  sec === null ? '—' : [Math.floor(sec / 3600), Math.floor(sec / 60) % 60, sec % 60].map((n) => String(n).padStart(2, '0')).join(':');
+
 /** Giờ Việt Nam ở dạng ô datetime-local "YYYY-MM-DDTHH:mm" (dùng làm min của ô hạn); Việt Nam không đổi giờ mùa hè nên +7 cố định */
 export const vnInputValue = (ms = Date.now()) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 16);
 

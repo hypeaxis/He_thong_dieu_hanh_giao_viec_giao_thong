@@ -112,7 +112,7 @@ function TicketTable() {
               {data.items.map((w) => (
                 <tr key={w.ticketId}>
                   <td>
-                    <Link href={`/tickets/${w.ticketId}`}>{w.woCode}</Link>
+                    <Link className="rowlink" href={`/tickets/${w.ticketId}`}>{w.woCode}</Link>
                   </td>
                   <td>{w.title}</td>
                   <td>{sourceText(w)}</td>
