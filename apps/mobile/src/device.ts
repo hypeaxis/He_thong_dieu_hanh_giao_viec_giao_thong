@@ -55,9 +55,22 @@ export function createSeqAllocator(store: KeyValueStore, newId: () => string) {
 
 export type SeqAllocator = ReturnType<typeof createSeqAllocator>;
 
+/** Vì sao máy không nhận được thông báo: chưa cấp quyền, hoặc có quyền mà chưa lấy được token */
+export type PushBlock = 'permission' | 'token';
+interface PushToken {
+  pushToken: string | null;
+  blocked: PushBlock | null;
+}
+
+async function readToken(granted: boolean, push: { getToken(): Promise<string | null> }): Promise<PushToken> {
+  if (!granted) return { pushToken: null, blocked: 'permission' };
+  const pushToken = (await push.getToken().catch(() => null)) || null;
+  return { pushToken, blocked: pushToken ? null : 'token' };
+}
+
 export type RegisterOutcome =
   /** pushToken: token đã gửi, để biết khi nào cần đăng ký lại (M05) */
-  | { kind: 'ok'; deviceId: string; bindingId: string; pushToken: string | null }
+  | ({ kind: 'ok'; deviceId: string; bindingId: string } & PushToken)
   /** 409 STALE_DEVICE_REGISTRATION: server đã nhận số mới hơn, bỏ yêu cầu này và không tự gửi lại */
   | { kind: 'stale' }
   /** Phiên đã đổi hoặc có lần đăng ký mới hơn trong lúc chờ: bỏ kết quả */
@@ -83,14 +96,14 @@ export async function registerDevice(d: {
   if (!isCurrent()) return { kind: 'cancelled' };
   await d.alloc.init();
   const granted = await d.push.requestPermission().catch(() => false);
-  const pushToken = granted ? await d.push.getToken().catch(() => null) : null;
+  const { pushToken, blocked } = await readToken(granted, d.push);
   if (!isCurrent()) return { kind: 'cancelled' };
   const { deviceId, seq } = await d.alloc.next();
   // Số đã cấp mà không gửi thì bỏ qua, hợp đồng cho phép nhảy số
   if (!isCurrent()) return { kind: 'cancelled' };
   try {
     const res = await d.api.registerDevice({ deviceId, deviceName: d.deviceName.slice(0, 160) || 'Android', platform: 'ANDROID', pushToken, registrationSeq: seq });
-    return isCurrent() ? { kind: 'ok', deviceId, bindingId: res.bindingId, pushToken } : { kind: 'cancelled' };
+    return isCurrent() ? { kind: 'ok', deviceId, bindingId: res.bindingId, pushToken, blocked } : { kind: 'cancelled' };
   } catch (error) {
     if (!isCurrent()) return { kind: 'cancelled' };
     return (error as { body?: { code?: string } }).body?.code === 'STALE_DEVICE_REGISTRATION' ? { kind: 'stale' } : { kind: 'failed', error };
@@ -102,5 +115,5 @@ export async function registerDevice(d: {
  * Khác token đã đăng ký, ví dụ FT vừa bật thông báo trong Cài đặt, thì cần A05 với số mới.
  */
 export async function currentPushToken(push: { hasPermission(): Promise<boolean>; getToken(): Promise<string | null> }) {
-  return (await push.hasPermission().catch(() => false)) ? await push.getToken().catch(() => null) : null;
+  return readToken(await push.hasPermission().catch(() => false), push);
 }

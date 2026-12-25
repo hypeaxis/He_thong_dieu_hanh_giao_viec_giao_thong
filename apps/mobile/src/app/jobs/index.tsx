@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, FlatList, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Link, Stack, useFocusEffect } from 'expo-router';
 import { formatDue, isOverdue, SOURCE_LABEL, STATUS_LABEL, type Status, type Wo } from '@wo/shared';
 import { appendUnique } from '../../jobs';
@@ -21,7 +21,7 @@ const REWORK_OPEN: readonly Status[] = ['WAITING_FT', 'IN_PROGRESS', 'PAUSED'];
 
 // M02: T02 theo tab, sắp theo server. Kéo làm mới từ trang đầu, cuộn xuống tải thêm theo total.
 export default function MyJobsScreen() {
-  const { api, user, logout, device, retryDevice } = useSession();
+  const { api, user, logout, device, pushBlocked, retryDevice } = useSession();
   const [tab, setTab] = useState(0);
   const [items, setItems] = useState<Wo[]>();
   const [total, setTotal] = useState(0);
@@ -95,6 +95,17 @@ export default function MyJobsScreen() {
           </Text>
           <Pressable onPress={retryDevice} accessibilityRole="button" hitSlop={8}>
             <Text style={s.link}>Đăng ký lại</Text>
+          </Pressable>
+        </View>
+      )}
+      {/* Đăng ký được nhưng không có token thì server không gửi gì tới máy này. Bật quyền rồi quay lại app thì tự đăng ký lại */}
+      {device === 'registered' && pushBlocked && (
+        <View style={s.warn} accessibilityRole="alert">
+          <Text style={s.warnText}>
+            {pushBlocked === 'permission' ? 'App chưa được phép gửi thông báo' : 'Máy chưa kết nối được dịch vụ thông báo của Google'}, nên máy này sẽ không báo khi có việc mới. Bạn vẫn xem và xử lý việc bình thường.
+          </Text>
+          <Pressable onPress={pushBlocked === 'permission' ? () => void Linking.openSettings() : retryDevice} accessibilityRole="button" hitSlop={8}>
+            <Text style={s.link}>{pushBlocked === 'permission' ? 'Mở Cài đặt' : 'Thử lại'}</Text>
           </Pressable>
         </View>
       )}

@@ -5,7 +5,7 @@ import * as Device from 'expo-device';
 import * as SecureStore from 'expo-secure-store';
 import { createApi, createFixtureTransport, fetchTransport, type Transport, type User } from '@wo/shared';
 import { API_BASE_URL, DATA_MODE } from './config';
-import { createSeqAllocator, currentPushToken, registerDevice } from './device';
+import { createSeqAllocator, currentPushToken, registerDevice, type PushBlock } from './device';
 import { drafts } from './evidence';
 import { createPushAdapter } from './push';
 
@@ -68,6 +68,8 @@ interface SessionValue {
   ready: boolean;
   api: typeof api;
   device: DeviceState;
+  /** Đã đăng ký nhưng máy không nhận được thông báo, và vì sao; null là nhận được */
+  pushBlocked: PushBlock | null;
   /** Đăng ký lại theo ý người dùng sau khi lỗi (M02: không tự lặp) */
   retryDevice(): void;
   /** Báo sau đăng xuất, hiện ở màn đăng nhập */
@@ -83,6 +85,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
   const [device, setDevice] = useState<DeviceState>('idle');
+  const [pushBlocked, setPushBlocked] = useState<PushBlock | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const register = useCallback(async () => {
@@ -91,7 +94,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const out = await registerDevice({ api, alloc: seq, push, deviceName, isCurrent: () => gen === my && !!saved }).catch((error) => ({ kind: 'failed' as const, error }));
     // 'cancelled': lần đăng ký mới hơn sẽ đặt trạng thái
     if (gen !== my || out.kind === 'cancelled') return;
-    if (out.kind === 'ok') save({ ...saved!, binding: { deviceId: out.deviceId, bindingId: out.bindingId, pushToken: out.pushToken } });
+    if (out.kind === 'ok') {
+      save({ ...saved!, binding: { deviceId: out.deviceId, bindingId: out.bindingId, pushToken: out.pushToken } });
+      setPushBlocked(out.blocked);
+    }
     setDevice(out.kind === 'ok' ? 'registered' : out.kind);
   }, []);
 
@@ -100,7 +106,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const recheckToken = useCallback(async () => {
     const my = gen;
     const now = await currentPushToken(push);
-    if (gen === my && saved?.binding && saved.binding.pushToken !== now) void register();
+    if (gen !== my || !saved?.binding) return;
+    if (saved.binding.pushToken !== now.pushToken) void register();
+    else setPushBlocked(now.blocked);
   }, [register]);
 
   useEffect(() => {
@@ -150,6 +158,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       ready,
       api,
       device,
+      pushBlocked,
       notice,
       retryDevice: () => void register(),
       async login(username, password) {
@@ -178,7 +187,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setNotice(unbound && device === 'registered' ? null : 'Đã đăng xuất nhưng chưa xác minh gỡ máy khỏi tài khoản (mất mạng hoặc máy chưa đăng ký xong). Nhờ ADMIN kiểm tra thiết bị trước khi dùng chung máy.');
       },
     }),
-    [user, ready, device, notice, register],
+    [user, ready, device, pushBlocked, notice, register],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

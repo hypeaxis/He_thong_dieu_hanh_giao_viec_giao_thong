@@ -104,10 +104,24 @@ test('hai lần đăng ký chồng nhau: chỉ lần mới nhất có kết qu�
 });
 
 test('quay lại app: token hiện tại không hỏi quyền, null khi chưa có quyền; A05 trả token đã gửi', async () => {
-  assert.equal(await currentPushToken({ hasPermission: async () => true, getToken: async () => 'moi' }), 'moi');
-  assert.equal(await currentPushToken({ hasPermission: async () => false, getToken: async () => 'moi' }), null);
-  assert.equal(await currentPushToken({ hasPermission: async () => Promise.reject(new Error('x')), getToken: async () => 'moi' }), null);
+  assert.deepEqual(await currentPushToken({ hasPermission: async () => true, getToken: async () => 'moi' }), { pushToken: 'moi', blocked: null });
+  const noPermission = { pushToken: null, blocked: 'permission' };
+  assert.deepEqual(await currentPushToken({ hasPermission: async () => false, getToken: async () => 'moi' }), noPermission);
+  assert.deepEqual(await currentPushToken({ hasPermission: async () => Promise.reject(new Error('x')), getToken: async () => 'moi' }), noPermission);
   const api = { registerDevice: async () => ({ bindingId: 'b' }) as never };
   const out = await registerDevice({ api, alloc: createSeqAllocator(memStore().store, newId), push: fakePush(false), deviceName: 'P', isCurrent: () => true });
   assert.deepEqual(out.kind === 'ok' && out.pushToken, null);
+});
+
+test('đăng ký xong vẫn báo vì sao máy không nhận được thông báo: thiếu quyền, hoặc không lấy được token', async () => {
+  const api = { registerDevice: async () => ({ bindingId: 'b' }) as never };
+  const alloc = createSeqAllocator(memStore().store, newId);
+  const blocked = async (push: Parameters<typeof registerDevice>[0]['push']) => {
+    const out = await registerDevice({ api, alloc, push, deviceName: 'P', isCurrent: () => true });
+    return out.kind === 'ok' ? out.blocked : out.kind;
+  };
+  assert.equal(await blocked(fakePush()), null);
+  assert.equal(await blocked(fakePush(false)), 'permission');
+  assert.equal(await blocked(fakePush(true, null)), 'token');
+  assert.equal(await blocked({ requestPermission: async () => true, getToken: async () => Promise.reject(new Error('SERVICE_NOT_AVAILABLE')) }), 'token');
 });
