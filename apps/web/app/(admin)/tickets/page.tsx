@@ -5,11 +5,11 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { formatDue, isOverdue, SOURCE_LABEL, STATUS_LABEL, toQuery, type Priority, type Source, type Status, type TicketFilter, type Wo } from '@wo/shared';
 import { ActiveFtPicker } from '@/components/ActiveFtPicker';
+import { Pager } from '@/components/Pager';
 import { LoadState } from '@/lib/load-state';
 import { useApiData, useSession } from '@/lib/session';
 import { PRIORITIES, readFilter } from '@/lib/ticket-filter';
 
-const SIZE = 20;
 const STATUSES = Object.keys(STATUS_LABEL) as Status[];
 const SOURCES = Object.keys(SOURCE_LABEL) as Source[];
 
@@ -23,15 +23,14 @@ function TicketTable() {
   const router = useRouter();
   const pathname = usePathname();
   const filter = readFilter(sp);
-  const page = filter.page ?? 0;
+  const { page = 0, size = 20 } = filter;
   const key = sp.toString();
-  const { data, error, loading, reload } = useApiData((api, signal) => api.listTickets({ ...filter, page, size: SIZE }, { signal }), [key], 5000);
+  const { data, error, loading, reload } = useApiData((api, signal) => api.listTickets({ ...filter, page, size }, { signal }), [key], 5000);
 
   // Đổi bộ lọc thì về trang 0; chỉ đổi trang thì giữ bộ lọc
   const go = (patch: Partial<TicketFilter>) => router.push(pathname + toQuery({ ...filter, page: undefined, ...patch }));
 
   const statusValue = filter.status?.join(',') ?? '';
-  const pages = data ? Math.max(1, Math.ceil(data.total / SIZE)) : 1;
 
   return (
     <>
@@ -136,20 +135,7 @@ function TicketTable() {
           </table>
         </div>
       )}
-      {data && (pages > 1 || page > 0) && (
-        <nav className="pager" aria-label="Phân trang">
-          {/* Trang vượt quá tổng (URL cũ, hoặc tự làm mới làm bớt WO) thì Trang trước về trang cuối còn dữ liệu */}
-          <button className="secondary" disabled={page === 0} onClick={() => go({ page: Math.min(page, pages) - 1 || undefined })}>
-            Trang trước
-          </button>
-          <span>
-            Trang {page + 1}/{pages}
-          </span>
-          <button className="secondary" disabled={page + 1 >= pages} onClick={() => go({ page: page + 1 })}>
-            Trang sau
-          </button>
-        </nav>
-      )}
+      {data && <Pager page={page} size={size} total={data.total} onPage={(p) => go({ page: p || undefined })} />}
     </>
   );
 }

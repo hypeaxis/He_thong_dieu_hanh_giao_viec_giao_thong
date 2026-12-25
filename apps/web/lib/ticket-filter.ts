@@ -12,6 +12,7 @@ export function readFilter(sp: URLSearchParams): TicketFilter {
     const n = Number(sp.get(k));
     return sp.get(k) && Number.isInteger(n) && n >= 0 ? n : undefined;
   };
+  const size = int('size');
   const status = sp.get('status')?.split(',').filter((s): s is Status => Object.hasOwn(STATUS_CODES, s));
   const source = sp.get('source');
   const priority = sp.get('priority');
@@ -24,5 +25,6 @@ export function readFilter(sp: URLSearchParams): TicketFilter {
     overdue: sp.get('overdue') === 'true' || undefined,
     sort: sp.get('sort') === 'createdAt,desc' ? 'createdAt,desc' : undefined,
     page: int('page') || undefined,
+    size: size && size <= 100 ? size : undefined, // hợp đồng: 1 đến 100
   };
 }

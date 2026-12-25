@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { allowedActions, ApiError, formatDue, STATUS_LABEL, vnInputToIso, vnInputValue, type Action, type Wo, type WoDetail } from '@wo/shared';
 import { ActiveFtPicker } from '@/components/ActiveFtPicker';
+import { serverErrors } from '@/lib/form-errors';
 import { useSession } from '@/lib/session';
 
 /** Bốn lệnh của CD trên màn chi tiết (file 07 W03) */
@@ -98,9 +99,7 @@ export function TicketActionDialog({
         setErrors({ form: `${err.body.message} WO đã đổi hoặc không còn ở bước này, xem bản mới rồi quyết định lại.` });
         reload();
       } else {
-        const byField: Errors = {};
-        for (const fe of err.body.fieldErrors) byField[(['reason', 'ftUserId', 'dueAt'].includes(fe.field) ? fe.field : 'form') as Field] = fe.message;
-        setErrors(err.body.fieldErrors.length ? byField : { form: err.body.message });
+        setErrors(serverErrors(err, ['reason', 'ftUserId', 'dueAt']));
       }
     } finally {
       setBusy(false);

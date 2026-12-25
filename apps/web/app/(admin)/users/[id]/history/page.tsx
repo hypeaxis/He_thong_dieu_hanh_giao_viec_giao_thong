@@ -6,6 +6,7 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { formatDuration, formatTime, STATUS_LABEL, toQuery, vnInputValue, type HistoryRow } from '@wo/shared';
 import { ActiveFtPicker } from '@/components/ActiveFtPicker';
 import { Field } from '@/components/Field';
+import { Pager } from '@/components/Pager';
 import { dayErrors, readHistoryFilter } from '@/lib/history-filter';
 import { LoadState } from '@/lib/load-state';
 import { useApiData, useSession } from '@/lib/session';
@@ -72,7 +73,6 @@ function HistoryTable({ ftUserId, from, to, page, onPage }: { ftUserId: number; 
   const { data, error, loading, reload } = useApiData((api, signal) => api.getFtHistory(ftUserId, { from, to, page, size: SIZE }, { signal }), [ftUserId, from, to, page]);
   const [open, setOpen] = useState<number | null>(null); // ticketId của dòng đang mở rộng
   if (!data) return <LoadState loading={loading} error={error} onRetry={reload} />;
-  const pages = Math.max(1, Math.ceil(data.total / SIZE));
   return (
     <>
       <p className="muted">{data.total} WO được giao trong khoảng này</p>
@@ -134,19 +134,7 @@ function HistoryTable({ ftUserId, from, to, page, onPage }: { ftUserId: number; 
           </tbody>
         </table>
       </div>
-      {(pages > 1 || page > 0) && (
-        <nav className="pager" aria-label="Phân trang">
-          <button className="secondary" disabled={page === 0} onClick={() => onPage(Math.min(page, pages) - 1)}>
-            Trang trước
-          </button>
-          <span>
-            Trang {page + 1}/{pages}
-          </span>
-          <button className="secondary" disabled={page + 1 >= pages} onClick={() => onPage(page + 1)}>
-            Trang sau
-          </button>
-        </nav>
-      )}
+      <Pager page={page} size={SIZE} total={data.total} onPage={onPage} />
     </>
   );
 }

@@ -27,6 +27,7 @@ const { readFilter } = await import('@/lib/ticket-filter');
 const { default: AdminLayout } = await import('@/app/(admin)/layout');
 const { default: Dashboard } = await import('@/app/(admin)/dashboard/page');
 const { default: Detail } = await import('@/app/(admin)/tickets/[id]/page');
+const { default: Tickets } = await import('@/app/(admin)/tickets/page');
 const { default: NewTicket } = await import('@/app/(admin)/tickets/new/page');
 const { default: Upstream } = await import('@/app/(admin)/upstream/page');
 const { default: Schedules } = await import('@/app/(admin)/schedules/page');
@@ -292,4 +293,38 @@ test.each([
   expect(box.getAttribute('closedby')).toBeNull();
   await press('Hủy', within(box));
   expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test('danh sách WO: size trên URL đi vào request, giữ khi chuyển trang và khi lọc, lọc mới về trang đầu', async () => {
+  const { sent } = spy();
+  Object.assign(h, { path: '/tickets', query: 'size=2&page=1' });
+  await open('cd.demo', <Tickets />);
+  const nav = await screen.findByRole('navigation', { name: 'Phân trang' });
+  expect(sent('/tickets?page=1&size=2').length).toBeGreaterThan(0);
+  expect(nav.textContent).toMatch(/Trang 2\//);
+  await press('Trang sau', within(nav));
+  expect(h.router.push).toHaveBeenLastCalledWith('/tickets?page=2&size=2');
+  await press('Trang trước', within(nav));
+  expect(h.router.push).toHaveBeenLastCalledWith('/tickets?size=2');
+  type(/^Ưu tiên/, 'P2');
+  expect(h.router.push).toHaveBeenLastCalledWith('/tickets?priority=P2&size=2');
+});
+
+test('bảng thiết bị hiện nền tảng của máy', async () => {
+  await open('admin.demo', <Users />);
+  expect(await screen.findByText('ANDROID · install-a')).toBeTruthy();
+});
+
+test('tạo WO: máy chủ báo lỗi ở trường không có trên form thì vẫn hiện ra', async () => {
+  const real = h.transport;
+  h.transport = async (req) =>
+    req.path === '/tickets' && req.method === 'POST'
+      ? ({ status: 422, body: { code: 'VALIDATION_ERROR', message: 'Sai', fieldErrors: [{ field: 'truongLa', message: 'Trường lạ sai' }], currentVersion: null, traceId: 't' } } as never)
+      : real(req);
+  await open('cd.demo', <NewTicket />);
+  type(/Tiêu đề/, 'Thử');
+  type(/Ưu tiên/, 'P2');
+  type(/Hạn xử lý/, '2099-01-01T08:00');
+  await press('Tạo WO');
+  expect((await screen.findByRole('alert')).textContent).toBe('Trường lạ sai');
 });

@@ -135,7 +135,9 @@ export default function UsersPage() {
                       {i === 0 && <td rowSpan={devices.length}>{who}</td>}
                       <td className="wrap">
                         {d.deviceName}
-                        <div className="muted">{d.deviceId}</div>
+                        <div className="muted">
+                          {d.platform} · {d.deviceId}
+                        </div>
                       </td>
                       <td>
                         <span className={d.isActive ? 'badge' : 'badge off'}>{d.isActive ? 'Đang hoạt động' : 'Đã gỡ'}</span>

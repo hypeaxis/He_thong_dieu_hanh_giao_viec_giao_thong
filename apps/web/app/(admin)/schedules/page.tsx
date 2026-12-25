@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ApiError, formatTime, type Schedule } from '@wo/shared';
+import { Pager } from '@/components/Pager';
 import { ScheduleDialog } from '@/components/ScheduleDialog';
 import { isUnknownResult } from '@/lib/form-errors';
 import { LoadState } from '@/lib/load-state';
@@ -53,7 +54,6 @@ export default function SchedulesPage() {
     }
   }
 
-  const pages = data ? Math.max(1, Math.ceil(data.total / SIZE)) : 1;
   return (
     <>
       <div className="page-head">
@@ -118,19 +118,7 @@ export default function SchedulesPage() {
           </table>
         </div>
       )}
-      {(pages > 1 || page > 0) && (
-        <nav className="pager" aria-label="Phân trang">
-          <button className="secondary" disabled={page === 0} onClick={() => setPage(Math.min(page, pages) - 1)}>
-            Trang trước
-          </button>
-          <span>
-            Trang {page + 1}/{pages}
-          </span>
-          <button className="secondary" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>
-            Trang sau
-          </button>
-        </nav>
-      )}
+      <Pager page={page} size={SIZE} total={data?.total ?? 0} onPage={setPage} />
       {editing && (
         <ScheduleDialog
           schedule={editing === 'new' ? undefined : editing}

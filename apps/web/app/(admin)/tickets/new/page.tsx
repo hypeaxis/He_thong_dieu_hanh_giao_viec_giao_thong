@@ -5,12 +5,14 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ApiError, vnInputToIso, vnInputValue, type CreateTicketRequest, type Priority } from '@wo/shared';
 import { ActiveFtPicker } from '@/components/ActiveFtPicker';
+import { serverErrors } from '@/lib/form-errors';
 import { useSession } from '@/lib/session';
 import { PRIORITIES } from '@/lib/ticket-filter';
 import { uuidV4 } from '@/lib/uuid';
 
 type Field = keyof CreateTicketRequest;
 type Errors = Partial<Record<Field | 'form', string>>;
+const FIELDS: Field[] = ['title', 'description', 'targetObject', 'priority', 'dueAt', 'ftUserId'];
 
 const EMPTY = { title: '', description: '', targetObject: '', priority: '' as Priority | '', due: '', ftUserId: undefined as number | undefined };
 type Draft = typeof EMPTY;
@@ -73,9 +75,7 @@ export default function NewTicketPage() {
         if (err.body.code === 'KEY_REUSED') {
           setErrors({ form: 'Lần gửi trước có thể đã tạo WO với nội dung cũ. Kiểm tra Danh sách WO trước khi tạo lại.' });
         } else {
-          const byField: Errors = {};
-          for (const fe of err.body.fieldErrors) byField[fe.field as Field] = fe.message;
-          setErrors(err.body.fieldErrors.length ? byField : { form: err.body.message });
+          setErrors(serverErrors(err, FIELDS));
         }
       }
     } finally {
