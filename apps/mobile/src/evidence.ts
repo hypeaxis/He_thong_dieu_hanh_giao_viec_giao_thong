@@ -15,9 +15,15 @@ export interface Photo {
   error?: string;
 }
 
-/** Nháp hoàn thành theo FT + việc + lượt, chỉ sống trong phiên (M04); xóa khi đăng xuất hoặc hết phiên */
+/** Nháp hoàn thành theo FT + việc + lượt, chỉ nằm trong bộ nhớ (M04). Xóa khi đăng xuất; hết phiên thì giữ cho đúng FT đăng nhập lại */
 export const drafts = new Map<string, { text: string; photos: Photo[] }>();
 export const draftKey = (userId: number, ticketId: number, assignmentNo: number) => `${userId}:${ticketId}:${assignmentNo}`;
+
+/** Lúc đăng nhập: bỏ nháp của FT khác. false: không còn nháp nào, xóa được file ảnh trên máy */
+export function keepDraftsOf(userId: number): boolean {
+  for (const k of drafts.keys()) if (!k.startsWith(`${userId}:`)) drafts.delete(k);
+  return drafts.size > 0;
+}
 
 /** Link xem ảnh đã nộp đang giữ, theo objectKey; xóa cùng nháp khi hết phiên */
 export const imageLinks = new Map<string, EvidenceImage>();
@@ -54,6 +60,9 @@ export function photoProblem(p: Pick<Photo, 'sizeBytes' | 'width' | 'height'>): 
   return null;
 }
 
+/** T09 trả số link khác số ảnh: sai hợp đồng, gửi lại cũng không giúp gì */
+export class UploadCountError extends Error {}
+
 /**
  * Tải các ảnh chưa xong (M04 bước 3–4): một lần T09 cho tất cả, rồi PUT tuần tự.
  * Ảnh lỗi giữ lại với trạng thái error để người dùng thử lại hoặc tự bỏ; không tự bỏ ảnh.
@@ -72,7 +81,7 @@ export async function uploadPending(d: {
   if (pending.length === 0) return { photos: out, ok: true };
   const { uploads } = await d.issue(pending.map((p) => ({ contentType: p.contentType, sizeBytes: p.sizeBytes })));
   // Ghép uploads[i] với file[i]; lệch số là sai hợp đồng, không PUT gì
-  if (uploads.length !== pending.length) throw new Error('Máy chủ trả số link không khớp số ảnh.');
+  if (uploads.length !== pending.length) throw new UploadCountError('Máy chủ trả số link không khớp số ảnh.');
   let ok = true;
   for (const [i, p] of pending.entries()) {
     if (d.stopped?.()) break;
@@ -101,7 +110,7 @@ export const resetUploads = (photos: Photo[]): Photo[] => photos.map((p) => ({ .
  * - submitted: lượt này đã nộp (lần gửi trước đã tới server), không gửi nữa
  * - retry: chưa có gì đổi, người dùng bấm lại với cùng version
  * - changed: vẫn đang làm đúng lượt nhưng version đổi (vd có cảnh báo mới), người dùng xem rồi xác nhận gửi với version mới
- * - blocked: không còn ở IN_PROGRESS (tạm dừng ở nơi khác…)
+ * - blocked: vẫn đúng lượt nhưng không còn ở IN_PROGRESS (tạm dừng ở máy khác), giữ nháp để làm tiếp
  * - gone: 404 hoặc đã sang lượt khác, bỏ nháp
  */
 export type SubmitOutcome = 'submitted' | 'retry' | 'changed' | 'blocked' | 'gone';
@@ -115,4 +124,11 @@ export function judgeAfterError(
   if (now.assignmentNo !== sent.assignmentNo) return 'gone';
   if (now.status !== 'IN_PROGRESS') return 'blocked';
   return now.version === sent.version ? 'retry' : 'changed';
+}
+
+/** Không nộp được nữa: tạm dừng thì giữ nháp, bỏ khóa ảnh vì link gắn version cũ; mất việc hoặc sang lượt khác thì bỏ nháp */
+export function settleDraft(key: string, outcome: 'blocked' | 'gone') {
+  const draft = drafts.get(key);
+  if (outcome === 'blocked' && draft) drafts.set(key, { ...draft, photos: resetUploads(draft.photos) });
+  else drafts.delete(key);
 }

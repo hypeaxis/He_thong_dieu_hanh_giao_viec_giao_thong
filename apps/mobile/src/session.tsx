@@ -6,7 +6,7 @@ import * as SecureStore from 'expo-secure-store';
 import { createApi, createFixtureTransport, fetchTransport, type Transport, type User } from '@wo/shared';
 import { API_BASE_URL, DATA_MODE } from './config';
 import { createSeqAllocator, currentPushToken, registerDevice, type PushBlock } from './device';
-import { drafts, imageLinks } from './evidence';
+import { drafts, imageLinks, keepDraftsOf } from './evidence';
 import { clearPhotoFiles } from './photos';
 import { createPushAdapter } from './push';
 
@@ -38,16 +38,11 @@ let gen = 0;
 const seq = createSeqAllocator({ get: (k) => SecureStore.getItemAsync(k), set: (k, v) => SecureStore.setItemAsync(k, v) }, Crypto.randomUUID);
 /** Cổng thông báo duy nhất của app (M01); PushBridge dùng để nhận và mở thông báo */
 export const push = createPushAdapter(() => seq.init());
-const deviceName = Device.deviceName ?? [Device.manufacturer, Device.modelName].filter(Boolean).join(' ');
+export const deviceName = Device.deviceName ?? [Device.manufacturer, Device.modelName].filter(Boolean).join(' ');
 
 function save(s: Saved | null) {
   saved = s;
-  if (!s) {
-    // đăng xuất hoặc hết phiên: bỏ nháp hoàn thành (M02 mục 3), link và file ảnh
-    drafts.clear();
-    imageLinks.clear();
-    clearPhotoFiles();
-  }
+  if (!s) imageLinks.clear();
   token = s?.accessToken ?? null;
   // Không ghi được kho thì phiên vẫn dùng trong lần chạy này, chỉ không giữ qua khởi động lại
   (s ? SecureStore.setItemAsync(SESSION_KEY, JSON.stringify(s)) : SecureStore.deleteItemAsync(SESSION_KEY)).catch(() => undefined);
@@ -78,7 +73,7 @@ interface SessionValue {
   pushBlocked: PushBlock | null;
   /** Đăng ký lại theo ý người dùng sau khi lỗi (M02: không tự lặp) */
   retryDevice(): void;
-  /** Báo sau đăng xuất, hiện ở màn đăng nhập */
+  /** Báo sau đăng xuất hoặc hết phiên, hiện ở màn đăng nhập */
   notice: string | null;
   /** Trả user; ADMIN/CD không giữ phiên trên app */
   login(username: string, password: string): Promise<User>;
@@ -123,6 +118,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       save(null);
       setUser(null);
       setDevice('idle');
+      setNotice(`Phiên đã hết hạn. Đăng nhập lại để làm tiếp.${drafts.size > 0 ? ' Mô tả và ảnh đang soạn vẫn được giữ.' : ''}`);
     };
     let alive = true;
     restore().then((s) => {
@@ -171,7 +167,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const res = await api.login({ username, password });
         if (res.user.role !== 'FT') return res.user;
         gen++;
-        clearPhotoFiles(); // phiên trước hết hạn lúc app tắt, hoặc ảnh đang nén ghi ra sau khi đăng xuất
+        // Không còn nháp của chính FT này: xóa ảnh trên máy (của FT khác, của lần app tắt trước, hoặc nén xong sau khi đăng xuất)
+        if (!keepDraftsOf(res.user.id)) clearPhotoFiles();
         save({ accessToken: res.accessToken, expiresAt: res.expiresAt, user: res.user, binding: null });
         setNotice(null);
         setUser(res.user);
@@ -185,9 +182,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         saved = null;
         gen++;
         const binding = s.binding;
-        // A02 trước khi bỏ JWT; có binding thì gỡ đúng liên kết, chưa có thì chỉ kết thúc phiên
-        const unbound = binding ? await api.logout(binding).then(() => true, () => false) : (await api.logout().catch(() => undefined), false);
+        // A02 trước khi bỏ JWT; có binding thì gỡ đúng liên kết, chưa có thì chỉ kết thúc phiên. Chờ tối đa 8 giây rồi vẫn đăng xuất
+        const ac = new AbortController();
+        const timer = setTimeout(() => ac.abort(), 8000);
+        const unbound = await api.logout(binding ?? {}, { signal: ac.signal }).then(() => !!binding, () => false);
+        clearTimeout(timer);
         save(null);
+        // Tự đăng xuất: bỏ nháp hoàn thành và file ảnh (M02 mục 3)
+        drafts.clear();
+        clearPhotoFiles();
         setUser(null);
         setDevice('idle');
         // Đang đăng ký lại hoặc lần gần nhất lỗi: server có thể đã cấp binding mới mà app chưa biết, A02 trả 204 cũng chưa chắc đã gỡ

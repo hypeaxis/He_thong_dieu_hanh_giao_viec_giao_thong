@@ -1,28 +1,22 @@
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, FlatList, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Link, Stack, useFocusEffect } from 'expo-router';
+import { ActivityIndicator, AppState, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Link, router, Stack, useFocusEffect } from 'expo-router';
 import { formatDue, isOverdue, SOURCE_LABEL, STATUS_LABEL, type Status, type Wo } from '@wo/shared';
-import { appendUnique } from '../../jobs';
+import { DeviceWarning } from '../../DeviceWarning';
+import { appendUnique, countJobs, TAB_COUNT, TILES, VIEWS } from '../../jobs';
 import { onJobsChanged } from '../../push/inbox';
 import { useSession } from '../../session';
-import { c, radius } from '../../theme';
-
-// Bốn tab theo file 08 mục M02; Đang thực hiện gồm cả Tạm dừng
-const TABS: { label: string; status: Status[] }[] = [
-  { label: 'Chờ nhận', status: ['WAITING_FT'] },
-  { label: 'Đang làm', status: ['IN_PROGRESS', 'PAUSED'] },
-  { label: 'Chờ duyệt', status: ['PENDING_APPROVAL'] },
-  { label: 'Đã đóng', status: ['CLOSED'] },
-];
+import { c, priorityColor, radius } from '../../theme';
 
 const SIZE = 20;
 // Việc CD trả lại còn đang ở tay FT thì gắn nhãn để FT đọc lý do trước khi làm
 const REWORK_OPEN: readonly Status[] = ['WAITING_FT', 'IN_PROGRESS', 'PAUSED'];
 
-// M02: T02 theo tab, sắp theo server. Kéo làm mới từ trang đầu, cuộn xuống tải thêm theo total.
+// M02: T02 theo tab hoặc ô số đếm đang chọn, sắp theo server. Kéo làm mới từ trang đầu, cuộn xuống tải thêm theo total.
 export default function MyJobsScreen() {
-  const { api, user, logout, device, pushBlocked, retryDevice } = useSession();
-  const [tab, setTab] = useState(0);
+  const { api, user } = useSession();
+  const [view, setView] = useState(0); // chỉ số trong VIEWS
+  const [counts, setCounts] = useState<number[]>();
   const [items, setItems] = useState<Wo[]>();
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
@@ -31,6 +25,7 @@ export default function MyJobsScreen() {
   const [more, setMore] = useState(false);
   // Một request tại một thời điểm: kéo làm mới, đổi tab hay quay lại app đều hủy request cũ, không ghi nhầm tab
   const inflight = useRef<AbortController | null>(null);
+  const counting = useRef<AbortController | null>(null);
 
   const fetchPage = useCallback(
     (p: number) => {
@@ -40,7 +35,7 @@ export default function MyJobsScreen() {
       setMore(p > 0);
       setError(undefined);
       api
-        .listTickets({ status: TABS[tab].status, page: p, size: SIZE }, { signal: ac.signal })
+        .listTickets({ ...VIEWS[view].filter, page: p, size: SIZE }, { signal: ac.signal })
         .then((res) => {
           if (ac.signal.aborted) return;
           setItems((prev) => (p === 0 ? res.items : appendUnique(prev ?? [], res.items)));
@@ -55,9 +50,22 @@ export default function MyJobsScreen() {
         });
       return () => ac.abort();
     },
-    [api, tab],
+    [api, view],
   );
-  const load = useCallback(() => fetchPage(0), [fetchPage]);
+  // Số ở ô đọc lại cùng lúc với danh sách; lỗi thì hiện "–", không giữ số cũ
+  const load = useCallback(() => {
+    const stop = fetchPage(0);
+    counting.current?.abort();
+    const ac = (counting.current = new AbortController());
+    countJobs((q) => api.listTickets(q, { signal: ac.signal })).then(
+      (n) => !ac.signal.aborted && setCounts(n),
+      () => !ac.signal.aborted && setCounts(undefined),
+    );
+    return () => {
+      stop();
+      ac.abort();
+    };
+  }, [api, fetchPage]);
   // Đọc lại khi quay về màn này, đổi tab hoặc đưa app từ nền lên (M02 bước 4)
   useFocusEffect(
     useCallback(() => {
@@ -75,45 +83,41 @@ export default function MyJobsScreen() {
     if (!loading && !more && !error && items && items.length < total) fetchPage(page + 1);
   };
 
+  const show = (v: number) => {
+    if (v === view) return;
+    setItems(undefined);
+    setView(v);
+  };
+
   return (
     <View style={s.page}>
       <Stack.Screen
         options={{
           headerRight: () => (
-            <Pressable onPress={logout} accessibilityRole="button" hitSlop={12}>
-              <Text style={s.link}>Đăng xuất</Text>
+            <Pressable onPress={() => router.push('/settings')} accessibilityRole="button" hitSlop={12}>
+              <Text style={s.link}>Cài đặt</Text>
             </Pressable>
           ),
         }}
       />
       <Text style={s.hello}>Xin chào, {user?.fullName}</Text>
-      {/* Đăng ký máy lỗi không chặn việc; chỉ đăng ký lại khi người dùng bấm (M02, không tự lặp) */}
-      {(device === 'failed' || device === 'stale') && (
-        <View style={s.warn} accessibilityRole="alert">
-          <Text style={s.warnText}>
-            {device === 'stale' ? 'Máy này vừa có yêu cầu đăng ký mới hơn.' : 'Chưa đăng ký được máy để nhận thông báo.'} Bạn vẫn xem và xử lý việc bình thường.
-          </Text>
-          <Pressable onPress={retryDevice} accessibilityRole="button" hitSlop={8}>
-            <Text style={s.link}>Đăng ký lại</Text>
-          </Pressable>
-        </View>
-      )}
-      {/* Đăng ký được nhưng không có token thì server không gửi gì tới máy này. Bật quyền rồi quay lại app thì tự đăng ký lại */}
-      {device === 'registered' && pushBlocked && (
-        <View style={s.warn} accessibilityRole="alert">
-          <Text style={s.warnText}>
-            {pushBlocked === 'permission' ? 'App chưa được phép gửi thông báo' : 'Máy chưa kết nối được dịch vụ thông báo của Google'}, nên máy này sẽ không báo khi có việc mới. Bạn vẫn xem và xử lý việc bình thường.
-          </Text>
-          <Pressable onPress={pushBlocked === 'permission' ? () => void Linking.openSettings() : retryDevice} accessibilityRole="button" hitSlop={8}>
-            <Text style={s.link}>{pushBlocked === 'permission' ? 'Mở Cài đặt' : 'Thử lại'}</Text>
-          </Pressable>
-        </View>
-      )}
+      <DeviceWarning />
+      <View style={s.tiles}>
+        {TILES.map((v, i) => {
+          const n = counts?.[i];
+          return (
+            <Pressable key={v} onPress={() => show(v)} style={[s.tile, v === view && s.tileOn]} android_ripple={{ color: c.brandSoft }} accessibilityRole="button" accessibilityState={{ selected: v === view }} accessibilityLabel={`${VIEWS[v].label}: ${n ?? 'chưa có số'}`}>
+              <Text style={[s.tileNumber, !!VIEWS[v].filter.overdue && !!n && s.tileLate]}>{n ?? '–'}</Text>
+              <Text style={s.tileLabel}>{VIEWS[v].label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
       {/* Mẫu ePass: dãy chip lọc ngang, chip đang chọn tô màu */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.chipsBar} contentContainerStyle={s.chips} accessibilityRole="tablist">
-        {TABS.map((t, i) => (
-          <Pressable key={t.label} onPress={() => i !== tab && (setItems(undefined), setTab(i))} style={[s.chip, i === tab && s.chipOn]} accessibilityRole="tab" accessibilityState={{ selected: i === tab }}>
-            <Text style={[s.chipText, i === tab && s.chipTextOn]}>{t.label}</Text>
+        {VIEWS.slice(0, TAB_COUNT).map((t, i) => (
+          <Pressable key={t.label} onPress={() => show(i)} style={[s.chip, i === view && s.chipOn]} accessibilityRole="tab" accessibilityState={{ selected: i === view }}>
+            <Text style={[s.chipText, i === view && s.chipTextOn]}>{t.label}</Text>
           </Pressable>
         ))}
       </ScrollView>
@@ -150,7 +154,7 @@ export default function MyJobsScreen() {
               </View>
               <View style={s.divider} />
               <View style={s.boxes}>
-                <Box label="Ưu tiên" value={w.priority} />
+                <Box label="Ưu tiên" value={w.priority} color={priorityColor[w.priority]} />
                 <Box label="Nguồn" value={SOURCE_LABEL[w.source]} />
                 <Box label="Trạng thái" value={STATUS_LABEL[w.status]} />
               </View>
@@ -162,20 +166,24 @@ export default function MyJobsScreen() {
   );
 }
 
-function Box({ label, value }: { label: string; value: string }) {
+function Box({ label, value, color }: { label: string; value: string; color?: readonly [string, string] }) {
   return (
-    <View style={s.box}>
-      <Text style={s.boxLabel}>{label}</Text>
-      <Text style={s.boxValue}>{value}</Text>
+    <View style={[s.box, color && { backgroundColor: color[0], borderColor: color[0] }]}>
+      <Text style={[s.boxLabel, color && { color: color[1] }]}>{label}</Text>
+      <Text style={[s.boxValue, color && { color: color[1] }]}>{value}</Text>
     </View>
   );
 }
 
 const s = StyleSheet.create({
-  warn: { marginHorizontal: 16, marginTop: 8, padding: 12, gap: 8, borderRadius: radius.md, backgroundColor: c.brandSoft },
-  warnText: { color: c.text },
   page: { flex: 1, backgroundColor: c.bg },
   hello: { paddingHorizontal: 16, paddingTop: 12, color: c.textSubtle },
+  tiles: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingTop: 12 },
+  tile: { flex: 1, backgroundColor: c.surface, borderRadius: radius.xl, borderWidth: 1, borderColor: c.surface, paddingVertical: 10, paddingHorizontal: 6, alignItems: 'center', gap: 2, overflow: 'hidden' },
+  tileOn: { borderColor: c.brandText },
+  tileNumber: { fontSize: 22, fontWeight: '600', color: c.text },
+  tileLate: { color: c.danger },
+  tileLabel: { fontSize: 13, color: c.textSubtle, textAlign: 'center' },
   chipsBar: { flexGrow: 0 },
   chips: { gap: 8, paddingHorizontal: 16, paddingVertical: 12 },
   chip: { minHeight: 40, paddingHorizontal: 16, justifyContent: 'center', borderRadius: radius.pill, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border },

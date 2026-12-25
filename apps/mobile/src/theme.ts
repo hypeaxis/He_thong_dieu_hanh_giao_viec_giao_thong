@@ -18,4 +18,12 @@ export const c = {
   dangerSoft: '#fdecef',
 } as const;
 
+/** Màu mức ưu tiên trên thẻ việc: [nền, chữ]; chữ trên nền đều đạt AA */
+export const priorityColor = {
+  P1: [c.dangerSoft, c.danger],
+  P2: [c.brandSoft, c.brandTextStrong],
+  P3: ['#e3edfd', '#1e4fa3'],
+  P4: [c.bg, c.textSubtle],
+} as const;
+
 export const radius = { md: 6, lg: 8, xl: 12, pill: 999, card: 16, sheet: 24 } as const;

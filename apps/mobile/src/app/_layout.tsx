@@ -27,6 +27,7 @@ function Routes() {
         <Stack.Screen name="jobs/index" options={{ title: 'Việc của tôi' }} />
         <Stack.Screen name="jobs/[id]" options={{ title: 'Chi tiết việc' }} />
         <Stack.Screen name="jobs/[id]/complete" options={{ title: 'Hoàn thành' }} />
+        <Stack.Screen name="settings" options={{ title: 'Cài đặt' }} />
       </Stack.Protected>
     </Stack>
   );

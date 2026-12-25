@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { ApiError, type WoDetail } from '@wo/shared';
-import { draftKey, drafts, judgeAfterError, MAX_DESCRIPTION, MAX_IMAGES, photoProblem, resetUploads, settleUploads, uploadPending, type Photo } from '../../../evidence';
+import { draftKey, drafts, judgeAfterError, MAX_DESCRIPTION, MAX_IMAGES, photoProblem, resetUploads, settleDraft, settleUploads, UploadCountError, uploadPending, type Photo } from '../../../evidence';
 import { pickPhotos, putPhoto } from '../../../photos';
 import { jobsChanged } from '../../../push/inbox';
 import { useSession } from '../../../session';
@@ -141,7 +141,7 @@ export default function CompleteScreen() {
         } else setMsg(fe?.message ?? e.body.message);
         return;
       }
-      if (!(e instanceof ApiError) && (e as Error).message.includes('không khớp')) return setMsg((e as Error).message);
+      if (e instanceof UploadCountError) return setMsg(e.message);
       // 409, 404, mất phản hồi hoặc 5xx: đọc T03 đối chiếu lượt, không tự gửi lại
       const now = await api.getTicket(wo.ticketId).catch((err) => (err instanceof ApiError && err.status === 404 ? ('gone' as const) : undefined));
       if (left()) return;
@@ -159,9 +159,10 @@ export default function CompleteScreen() {
         setMsg(`Việc vừa thay đổi (ưu tiên ${now.priority}, ${now.alarms.length} cảnh báo). Xem lại rồi bấm Gửi để xác nhận nộp.`);
         return;
       }
-      if (key) drafts.delete(key);
+      const ended = outcome === 'blocked' ? 'blocked' : 'gone';
+      if (key) settleDraft(key, ended);
       setWo(undefined);
-      setError(outcome === 'blocked' ? 'Việc không còn ở bước đang thực hiện, không nộp được.' : 'Việc không còn được giao cho bạn hoặc đã sang lượt khác.');
+      setError(ended === 'blocked' ? 'Việc đang tạm dừng nên chưa nộp được. Mô tả và ảnh vẫn được giữ: quay lại, bấm Tiếp tục rồi mở lại Hoàn thành.' : 'Việc không còn được giao cho bạn hoặc đã sang lượt khác.');
     } finally {
       setBusy(false);
     }

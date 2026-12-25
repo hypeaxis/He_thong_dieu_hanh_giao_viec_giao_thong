@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fitPixels, imageLinks, judgeAfterError, MAX_PIXELS, photoProblem, resetUploads, reuseLink, uploadPending, type Photo } from './evidence.ts';
+import { draftKey, drafts, fitPixels, imageLinks, judgeAfterError, keepDraftsOf, MAX_PIXELS, photoProblem, resetUploads, reuseLink, settleDraft, type Photo, UploadCountError, uploadPending } from './evidence.ts';
 
 const sent = { assignmentNo: 2, version: 7 };
 const ev = (assignmentNo: number) => ({ assignmentNo }) as never;
@@ -53,10 +53,35 @@ test('tải ảnh: chỉ xin link cho ảnh chưa xong, ảnh lỗi giữ lại,
   assert.deepEqual(resetUploads(r.photos).map((p) => [p.status, p.objectKey]), [['ready', undefined], ['ready', undefined], ['ready', undefined]]);
 });
 
+test('không nộp được: việc tạm dừng ở máy khác thì giữ nháp và xin lại link ảnh; mất việc hoặc sang lượt thì bỏ nháp', () => {
+  const key = draftKey(31, 101, 2);
+  drafts.set(key, { text: 'đã thay cầu chì', photos: [photo('a', 'done', 'k0')] });
+  settleDraft(key, 'blocked');
+  assert.equal(drafts.get(key)?.text, 'đã thay cầu chì');
+  assert.deepEqual(drafts.get(key)?.photos.map((p) => [p.id, p.status, p.objectKey]), [['a', 'ready', undefined]]);
+  settleDraft(key, 'gone');
+  assert.equal(drafts.has(key), false);
+  // chưa có nháp thì không tạo nháp rỗng
+  settleDraft(key, 'blocked');
+  assert.equal(drafts.has(key), false);
+});
+
+test('đăng nhập lại sau khi hết phiên: đúng FT thì còn nháp, FT khác thì không thấy gì', () => {
+  drafts.clear();
+  drafts.set(draftKey(3, 101, 1), { text: 'đang gõ', photos: [photo('a')] });
+  assert.equal(keepDraftsOf(3), true);
+  assert.equal(drafts.get(draftKey(3, 101, 1))?.text, 'đang gõ');
+  assert.equal(keepDraftsOf(31), false); // mã 31 bắt đầu bằng 3, không được lẫn
+  drafts.set(draftKey(31, 101, 1), { text: 'x', photos: [] });
+  assert.equal(keepDraftsOf(3), false);
+  assert.equal(drafts.size, 0);
+});
+
 test('tải ảnh: số link lệch số ảnh thì dừng, không PUT', async () => {
   let puts = 0;
   await assert.rejects(
     uploadPending({ photos: [photo('a'), photo('b')], issue: async () => ({ uploads: [slot('k')] }), put: async () => void puts++, onChange: () => {} }),
+    UploadCountError,
   );
   assert.equal(puts, 0);
 });
