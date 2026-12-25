@@ -1,4 +1,4 @@
-import type { UploadBatch, UploadFile, UploadSlot, WoDetail } from '@wo/shared';
+import type { EvidenceImage, UploadBatch, UploadFile, UploadSlot, WoDetail } from '@wo/shared';
 
 // Không import Expo để node chạy được test.
 
@@ -18,6 +18,21 @@ export interface Photo {
 /** Nháp hoàn thành theo FT + việc + lượt, chỉ sống trong phiên (M04); xóa khi đăng xuất hoặc hết phiên */
 export const drafts = new Map<string, { text: string; photos: Photo[] }>();
 export const draftKey = (userId: number, ticketId: number, assignmentNo: number) => `${userId}:${ticketId}:${assignmentNo}`;
+
+/** Link xem ảnh đã nộp đang giữ, theo objectKey; xóa cùng nháp khi hết phiên */
+export const imageLinks = new Map<string, EvidenceImage>();
+const RENEW_MS = 5 * 60_000;
+
+/**
+ * Link sống tối đa 10 phút và mỗi lần T03 ký link mới; đổi link là tải lại cả ảnh. Giữ link cũ tới khi link mới
+ * hết hạn muộn hơn từ 5 phút, như web. So hai mốc của server, không dùng đồng hồ điện thoại.
+ */
+export function reuseLink(img: EvidenceImage): EvidenceImage {
+  const held = imageLinks.get(img.objectKey);
+  if (held && !(Date.parse(img.expiresAt ?? '') - Date.parse(held.expiresAt ?? '') >= RENEW_MS)) return held;
+  if (img.getUrl) imageLinks.set(img.objectKey, img);
+  return img;
+}
 
 export const MAX_DESCRIPTION = 2000;
 // Giới hạn ảnh của hợp đồng (04 mục 4, C08)

@@ -1,5 +1,6 @@
 // Chụp/chọn, nén và PUT ảnh bằng chứng (M04). Logic thuần nằm ở evidence.ts để test bằng node.
 import * as Crypto from 'expo-crypto';
+import { Directory, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { putImage, type UploadSlot } from '@wo/shared';
@@ -39,6 +40,18 @@ export async function pickPhotos(source: 'camera' | 'library', remaining: number
   const out: Photo[] = [];
   for (const a of res.assets.slice(0, remaining)) out.push(await prepare(a));
   return out;
+}
+
+/** Xóa ảnh của phiên cũ trên máy (M02 bước 3): ảnh chụp/chọn, bản nén, bản lưu của ảnh đã xem (thư mục của Fresco) */
+export function clearPhotoFiles() {
+  for (const name of ['ImagePicker', 'ImageManipulator', 'image_cache']) {
+    try {
+      const dir = new Directory(Paths.cache, name);
+      if (dir.exists) dir.delete();
+    } catch {
+      // không chặn đăng xuất; lần đăng nhập sau xóa lại
+    }
+  }
 }
 
 /** PUT nhị phân thẳng lên link T09 (không JWT, không multipart) */

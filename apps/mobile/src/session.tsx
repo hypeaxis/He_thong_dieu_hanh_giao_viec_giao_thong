@@ -6,7 +6,8 @@ import * as SecureStore from 'expo-secure-store';
 import { createApi, createFixtureTransport, fetchTransport, type Transport, type User } from '@wo/shared';
 import { API_BASE_URL, DATA_MODE } from './config';
 import { createSeqAllocator, currentPushToken, registerDevice, type PushBlock } from './device';
-import { drafts } from './evidence';
+import { drafts, imageLinks } from './evidence';
+import { clearPhotoFiles } from './photos';
 import { createPushAdapter } from './push';
 
 // Một app chỉ có một phiên FT, nên token và client nằm ở phạm vi module.
@@ -41,7 +42,12 @@ const deviceName = Device.deviceName ?? [Device.manufacturer, Device.modelName].
 
 function save(s: Saved | null) {
   saved = s;
-  if (!s) drafts.clear(); // đăng xuất hoặc hết phiên: bỏ nháp hoàn thành (M02 mục 3)
+  if (!s) {
+    // đăng xuất hoặc hết phiên: bỏ nháp hoàn thành (M02 mục 3), link và file ảnh
+    drafts.clear();
+    imageLinks.clear();
+    clearPhotoFiles();
+  }
   token = s?.accessToken ?? null;
   // Không ghi được kho thì phiên vẫn dùng trong lần chạy này, chỉ không giữ qua khởi động lại
   (s ? SecureStore.setItemAsync(SESSION_KEY, JSON.stringify(s)) : SecureStore.deleteItemAsync(SESSION_KEY)).catch(() => undefined);
@@ -165,6 +171,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const res = await api.login({ username, password });
         if (res.user.role !== 'FT') return res.user;
         gen++;
+        clearPhotoFiles(); // phiên trước hết hạn lúc app tắt, hoặc ảnh đang nén ghi ra sau khi đăng xuất
         save({ accessToken: res.accessToken, expiresAt: res.expiresAt, user: res.user, binding: null });
         setNotice(null);
         setUser(res.user);

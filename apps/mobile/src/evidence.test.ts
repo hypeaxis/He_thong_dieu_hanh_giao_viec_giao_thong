@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fitPixels, judgeAfterError, MAX_PIXELS, photoProblem, resetUploads, uploadPending, type Photo } from './evidence.ts';
+import { fitPixels, imageLinks, judgeAfterError, MAX_PIXELS, photoProblem, resetUploads, reuseLink, uploadPending, type Photo } from './evidence.ts';
 
 const sent = { assignmentNo: 2, version: 7 };
 const ev = (assignmentNo: number) => ({ assignmentNo }) as never;
@@ -82,4 +82,14 @@ test('tải ảnh: rời màn giữa chừng thì không PUT ảnh sau và khôn
   // rời màn đúng lúc tải ảnh cuối: đủ ảnh nhưng vẫn không được nộp ngầm
   left = false;
   assert.equal((await run(1)).ok, false);
+});
+
+test('link ảnh đã nộp: giữ link cũ tới khi link mới hết hạn muộn hơn 5 phút; bỏ link hỏng thì lấy link mới', () => {
+  const link = (sig: string, expiresAt: string | null) => ({ objectKey: 'k', getUrl: expiresAt && 'http://m/k?' + sig, expiresAt, errorCode: null });
+  assert.equal(reuseLink(link('1', '2026-12-25T00:10:00Z')).getUrl, 'http://m/k?1');
+  assert.equal(reuseLink(link('2', '2026-12-25T00:14:59Z')).getUrl, 'http://m/k?1');
+  assert.equal(reuseLink(link('', null)).getUrl, 'http://m/k?1'); // kho ảnh lỗi: link đang giữ còn dùng được
+  assert.equal(reuseLink(link('3', '2026-12-25T00:15:00Z')).getUrl, 'http://m/k?3');
+  imageLinks.delete('k');
+  assert.equal(reuseLink(link('4', '2026-12-25T00:15:01Z')).getUrl, 'http://m/k?4');
 });

@@ -1,7 +1,9 @@
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Image, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
-import { allowedActions, ApiError, formatDue, formatTime, isOverdue, SOURCE_LABEL, STATUS_LABEL, type Action, type WoDetail } from '@wo/shared';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { allowedActions, ApiError, formatDue, formatTime, isOverdue, SOURCE_LABEL, STATUS_LABEL, type Action, type EvidenceImage, type WoDetail } from '@wo/shared';
+import { imageLinks, reuseLink } from '../../evidence';
 import { jobsChanged, onJobsChanged } from '../../push/inbox';
 import { useSession } from '../../session';
 import { c, radius } from '../../theme';
@@ -25,6 +27,7 @@ export default function JobDetailScreen() {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; bad?: boolean }>();
+  const [viewing, setViewing] = useState<{ img: EvidenceImage; label: string }>();
   const inflight = useRef<AbortController | null>(null);
 
   const ticketId = Number(id);
@@ -40,7 +43,7 @@ export default function JobDetailScreen() {
           if (ac.signal.aborted) return;
           // WAITING_CD/REJECTED_BY_CD: không còn của FT này, không hiện dữ liệu cũ (M03)
           if (d.status === 'WAITING_CD' || d.status === 'REJECTED_BY_CD') return (setWo(undefined), setError(GONE));
-          setWo(d);
+          setWo({ ...d, evidences: d.evidences.map((e) => ({ ...e, images: e.images.map(reuseLink) })) });
           setError(undefined);
         },
         (e) => {
@@ -63,6 +66,7 @@ export default function JobDetailScreen() {
         stop?.();
         sub.remove();
         offPush();
+        setViewing(undefined); // chạm thông báo mở việc khác: khung ảnh không được che màn mới
       };
     }, [load]),
   );
@@ -214,12 +218,75 @@ export default function JobDetailScreen() {
           <View key={e.assignmentNo} style={s.evidence}>
             <Text style={s.label}>Lượt {e.assignmentNo} · {formatTime(e.submittedAt)}</Text>
             {!!e.description && <Text style={s.body}>{e.description}</Text>}
-            {e.images.length > 0 && <Text style={s.body}>{e.images.length} ảnh</Text>}
+            {e.images.length > 0 && (
+              <View style={s.photos}>
+                {e.images.map((img, i) => {
+                  const label = `Ảnh ${i + 1}, lượt ${e.assignmentNo}`;
+                  return <Thumb key={img.objectKey} img={img} label={label} busy={refreshing} onOpen={() => setViewing({ img, label })} onRetry={() => void load()} />;
+                })}
+              </View>
+            )}
             {!!e.reworkReason && <Text style={s.error}>Không duyệt: {e.reworkReason}</Text>}
           </View>
         ))}
       </View>
+      {viewing && <Viewer {...viewing} onClose={() => setViewing(undefined)} />}
     </ScrollView>
+  );
+}
+
+// resizeMethod="resize": giải mã theo cỡ hiển thị, ảnh tới 20 triệu điểm ảnh mà giải mã đủ cỡ thì dễ hết bộ nhớ
+// shortcut: ảnh nhỏ vẫn tải cả tệp gốc (tối đa 5 MB/ảnh) vì backend chưa có bản thu nhỏ; có thì đổi link ở đây
+function Thumb(p: { img: EvidenceImage; label: string; busy: boolean; onOpen(): void; onRetry(): void }) {
+  const [failed, setFailed] = useState<string>();
+  const url = p.img.getUrl;
+  if (!url || failed === url)
+    return (
+      <Pressable style={[s.thumb, s.thumbFailed]} onPress={p.onRetry} disabled={p.busy} accessibilityRole="button" accessibilityLabel={`${p.label} chưa tải được, chạm để thử lại`}>
+        <Text style={s.thumbText}>{p.busy ? 'Đang tải…' : 'Lỗi ảnh. Thử lại'}</Text>
+      </Pressable>
+    );
+  return (
+    <Pressable onPress={p.onOpen} accessibilityRole="button" accessibilityLabel={`Xem lớn ${p.label}`}>
+      <Image
+        source={{ uri: url }}
+        style={s.thumb}
+        resizeMethod="resize"
+        accessibilityLabel={p.label}
+        onError={() => (imageLinks.delete(p.img.objectKey), setFailed(url))} // bỏ link hỏng để lần đọc sau lấy link mới
+      />
+    </Pressable>
+  );
+}
+
+function Viewer(p: { img: EvidenceImage; label: string; onClose(): void }) {
+  const insets = useSafeAreaInsets();
+  const [state, setState] = useState<'loading' | 'ok' | 'failed'>('loading');
+  return (
+    <Modal visible animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={p.onClose}>
+      <View style={[s.viewer, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+        <View style={s.viewerBar}>
+          <Text style={s.viewerText}>{p.label}</Text>
+          <Pressable style={s.viewerClose} onPress={p.onClose} accessibilityRole="button" accessibilityLabel="Đóng ảnh">
+            <Text style={s.btnText}>Đóng</Text>
+          </Pressable>
+        </View>
+        {state === 'loading' && <ActivityIndicator color="#fff" />}
+        {state === 'failed' ? (
+          <Text style={s.viewerText} accessibilityRole="alert">Ảnh chưa tải được. Đóng lại rồi kéo xuống để làm mới.</Text>
+        ) : (
+          <Image
+            source={{ uri: p.img.getUrl! }}
+            style={s.viewerImage}
+            resizeMode="contain"
+            resizeMethod="resize"
+            accessibilityLabel={`${p.label}, bản lớn`}
+            onLoad={() => setState('ok')}
+            onError={() => (imageLinks.delete(p.img.objectKey), setState('failed'))}
+          />
+        )}
+      </View>
+    </Modal>
   );
 }
 
@@ -251,6 +318,15 @@ const s = StyleSheet.create({
   value: { color: c.text, flexShrink: 1, textAlign: 'right' },
   body: { color: c.text },
   evidence: { borderWidth: 1, borderColor: c.border, borderRadius: radius.xl, padding: 12, gap: 4 },
+  photos: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
+  thumb: { width: 80, height: 80, borderRadius: radius.md, backgroundColor: c.bg },
+  thumbFailed: { alignItems: 'center', justifyContent: 'center', padding: 4 },
+  thumbText: { color: c.danger, fontSize: 12, textAlign: 'center' },
+  viewer: { flex: 1, backgroundColor: '#000' },
+  viewerBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingLeft: 16 },
+  viewerText: { color: '#fff', padding: 8 },
+  viewerClose: { minHeight: 48, minWidth: 72, alignItems: 'center', justifyContent: 'center' },
+  viewerImage: { flex: 1 },
   rework: { backgroundColor: c.dangerSoft, borderRadius: radius.card, padding: 16, gap: 4 },
   reworkTitle: { color: c.danger, fontWeight: '600' },
   dueLate: { color: c.danger, fontWeight: '600' },
