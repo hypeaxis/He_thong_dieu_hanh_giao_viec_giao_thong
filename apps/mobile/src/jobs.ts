@@ -1,4 +1,4 @@
-import type { Page, TicketFilter, Wo } from '@wo/shared';
+import type { Action, Page, TicketFilter, Wo } from '@wo/shared';
 
 // Không import Expo để node chạy được test.
 
@@ -23,4 +23,13 @@ export const countJobs = (list: (q: TicketFilter) => Promise<Page<Wo>>): Promise
 export function appendUnique<T extends { ticketId: number }>(prev: T[], next: T[]): T[] {
   const seen = new Set(prev.map((w) => w.ticketId));
   return [...prev, ...next.filter((w) => !seen.has(w.ticketId))];
+}
+
+/**
+ * Ô lý do đang mở, so với bản việc vừa đọc lại. Màn hình tự đọc lại khi có thông báo hoặc app từ nền lên, nên phải nhớ version
+ * lúc FT mở ô và gửi đúng version đó (04 mục 1). changed: việc đã đổi (vd cảnh báo mới nâng ưu tiên), FT xác nhận rồi mới gửi.
+ */
+export function reasonStep(asking: { action: Action; version: number } | undefined, allowed: Action[], version: number): 'closed' | 'ready' | 'changed' {
+  if (!asking || !allowed.includes(asking.action)) return 'closed';
+  return asking.version === version ? 'ready' : 'changed';
 }

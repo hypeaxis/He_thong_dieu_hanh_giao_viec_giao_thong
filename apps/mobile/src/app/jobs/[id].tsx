@@ -4,6 +4,7 @@ import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'exp
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { allowedActions, ApiError, formatDue, formatTime, isOverdue, SOURCE_LABEL, STATUS_LABEL, type Action, type EvidenceImage, type WoDetail } from '@wo/shared';
 import { imageLinks, reuseLink } from '../../evidence';
+import { reasonStep } from '../../jobs';
 import { jobsChanged, onJobsChanged } from '../../push/inbox';
 import { useSession } from '../../session';
 import { c, radius } from '../../theme';
@@ -22,8 +23,8 @@ export default function JobDetailScreen() {
   const [wo, setWo] = useState<WoDetail>();
   const [error, setError] = useState<string>();
   const [refreshing, setRefreshing] = useState(false);
-  // Thao tác cần lý do đang mở; nháp lý do giữ qua lần đọc lại
-  const [asking, setAsking] = useState<FtAction>();
+  // Thao tác cần lý do đang mở, kèm version lúc mở; nháp lý do giữ qua lần đọc lại
+  const [asking, setAsking] = useState<{ action: FtAction; version: number }>();
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; bad?: boolean }>();
@@ -124,7 +125,8 @@ export default function JobDetailScreen() {
     );
 
   const actions = allowedActions(wo.status, 'FT').filter((a): a is FtAction | 'complete' => a in LABEL);
-  const open = asking && actions.includes(asking) ? asking : undefined;
+  const step = reasonStep(asking, actions, wo.version);
+  const open = step === 'closed' ? undefined : asking?.action;
 
   const field = (label: string, value: string | number | null) => (
     <View style={s.field}>
@@ -177,9 +179,17 @@ export default function JobDetailScreen() {
                 accessibilityLabel="Lý do"
               />
               <Text style={s.muted}>{reason.trim().length}/500</Text>
+              {step === 'changed' && (
+                <>
+                  <Text style={s.error} accessibilityRole="alert">Việc vừa thay đổi, ưu tiên hiện tại {wo.priority}. Xem lại thông tin bên dưới rồi mới gửi.</Text>
+                  <View style={s.actions}>
+                    <Btn label="Đã xem bản mới" onPress={() => (setAsking({ action: open, version: wo.version }), setMsg(undefined))} disabled={busy} secondary />
+                  </View>
+                </>
+              )}
               <View style={s.actions}>
                 <Btn label="Hủy" onPress={() => (setAsking(undefined), setReason(''), setMsg(undefined))} disabled={busy} secondary />
-                <Btn label={'Gửi ' + LABEL[open].toLowerCase()} onPress={() => run(open)} disabled={busy} busy={busy} danger={open === 'reject'} />
+                <Btn label={'Gửi ' + LABEL[open].toLowerCase()} onPress={() => run(open)} disabled={busy || step === 'changed'} busy={busy} danger={open === 'reject'} />
               </View>
             </>
           ) : (
@@ -189,7 +199,7 @@ export default function JobDetailScreen() {
                   a === 'complete' ? (
                     <Btn key={a} label={LABEL[a]} onPress={() => (setMsg(undefined), router.push(`/jobs/${wo.ticketId}/complete`))} disabled={busy} />
                   ) : NEEDS_REASON.includes(a) ? (
-                    <Btn key={a} label={LABEL[a]} onPress={() => (setAsking(a), setMsg(undefined))} disabled={busy} secondary />
+                    <Btn key={a} label={LABEL[a]} onPress={() => (setAsking({ action: a, version: wo.version }), setMsg(undefined))} disabled={busy} secondary />
                   ) : (
                     <Btn key={a} label={LABEL[a]} onPress={() => run(a)} disabled={busy} busy={busy} />
                   ),
