@@ -157,7 +157,7 @@ test('T02: lọc nhiều trạng thái, quá hạn, sắp theo ưu tiên rồi h
   assert.equal(p2[p2.length - 1].dueAt, null); // WO cảnh báo chưa có hạn đứng sau WO cùng ưu tiên có hạn
   const page2 = await cd.listTickets({ size: 3, page: 1 });
   assert.deepEqual([page2.items.length, page2.total], [3, all.length]);
-  await assert.rejects(cd.listTickets({ status: ['DONE' as never] }), code('VALIDATION_ERROR'));
+  await assert.rejects(cd.listTickets({ status: ['DONE' as never] }), code('BAD_REQUEST')); // D8: enum lạ trong query là 400
 });
 
 test('T03: không nhận page/size; FT được giao lại không thấy bằng chứng của FT trước', async () => {
@@ -189,4 +189,108 @@ test('A06–A08: máy mẫu theo User.id, gửi thử theo Device.id, máy đã 
   assert.equal((await admin.listDevices(31)).items[0].isActive, false);
   await assert.rejects(admin.testPush(51), code('DEVICE_UNAVAILABLE'));
   await assert.rejects((await session(tr, 'cd.demo')).listDevices(31), code('FORBIDDEN'));
+});
+
+// ---- Khớp backend thật (quyết định D1–D8 của Nam) ----
+
+/** Gọi thẳng transport để gửi được body sai mà kiểu của client không cho */
+async function raw(tr: ReturnType<typeof createFixtureTransport>, username: string) {
+  const token = (await createApi(tr, () => null).login({ username, password: FIXTURE_PASSWORD })).accessToken;
+  return async (method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown, headers: Record<string, string> = {}) => {
+    const res = await tr({ method, path, body, headers: { Authorization: 'Bearer ' + token, ...headers } });
+    const b = res.body as { code?: string; fieldErrors?: { field: string }[] };
+    return res.status < 300 ? String(res.status) : [res.status, b.code, b.fieldErrors?.[0]?.field].filter(Boolean).join(' ');
+  };
+}
+
+test('D1: trường thừa, sai kiểu, query lạ, khóa sai dạng là 400', async () => {
+  const tr = createFixtureTransport();
+  const cd = await raw(tr, 'cd.demo');
+  const ok = { title: 'x', priority: 'P2', dueAt: new Date(Date.now() + 3600_000).toISOString() };
+  const create = (body: object, key = KEY()) => cd('POST', '/tickets', body, { 'Idempotency-Key': key });
+  assert.equal(await create(ok), '201');
+  assert.equal(await create({ ...ok, note: 'thừa' }), '400 BAD_REQUEST');
+  assert.equal(await create({ ...ok, title: 5 }), '400 BAD_REQUEST');
+  assert.equal(await create({ ...ok, dueAt: '2027-01-01 08:00' }), '400 BAD_REQUEST');
+  assert.equal(await create(ok, 'abc'), '400 BAD_REQUEST');
+  assert.equal(await create({ ...ok, priority: 'P9' }), '422 VALIDATION_ERROR priority'); // enum lạ trong JSON
+  assert.equal(await create({ ...ok, description: 'a'.repeat(2001) }), '422 VALIDATION_ERROR description');
+  for (const q of ['foo=1', 'status=DONE', 'status=CLOSED,', 'priority=P9', 'sort=dueAt,asc', 'size=101', 'page=x']) {
+    assert.equal(await cd('GET', '/tickets?' + q), '400 BAD_REQUEST', q);
+  }
+});
+
+test('D2: thiếu expectedVersion là 422 trước 404; sai version trước sai trạng thái', async () => {
+  const tr = createFixtureTransport();
+  const cd = await raw(tr, 'cd.demo');
+  const a = await raw(tr, 'ft.a');
+  assert.equal(await a('POST', '/tickets/999999/accept', {}), '422 VALIDATION_ERROR expectedVersion');
+  assert.equal(await a('POST', '/tickets/999999/accept', { expectedVersion: 1 }), '404 NOT_FOUND');
+  assert.equal(await a('POST', '/tickets/103/accept', { expectedVersion: 99 }), '409 VERSION_CONFLICT');
+  // T11: trạng thái trước decision, FT trước lý do; ok kèm lý do là 400
+  assert.equal(await cd('POST', '/tickets/101/approve', { expectedVersion: 1, decision: 'lạ' }), '409 INVALID_STATE');
+  const v = 4; // 105: tạo, giao, nhận, nộp
+  assert.equal(await cd('POST', '/tickets/105/approve', { expectedVersion: v, decision: 'lạ' }), '422 VALIDATION_ERROR decision');
+  assert.equal(await cd('POST', '/tickets/105/approve', { expectedVersion: v, decision: 'not_ok' }), '422 VALIDATION_ERROR ftUserId');
+  assert.equal(await cd('POST', '/tickets/105/approve', { expectedVersion: v, decision: 'not_ok', ftUserId: 35 }), '422 INVALID_FT ftUserId');
+  assert.equal(await cd('POST', '/tickets/105/approve', { expectedVersion: v, decision: 'not_ok', ftUserId: 31 }), '422 VALIDATION_ERROR reason');
+  assert.equal(await cd('POST', '/tickets/105/approve', { expectedVersion: v, decision: 'ok', reason: 'x' }), '400 BAD_REQUEST');
+});
+
+test('D3: T09 sai số tệp, thiếu loại, quá cỡ là VALIDATION_ERROR; sai loại ảnh là INVALID_IMAGE', async () => {
+  const a = await raw(createFixtureTransport(), 'ft.a');
+  const f = { contentType: 'image/jpeg', sizeBytes: 100 };
+  const issue = (files: unknown) => a('POST', '/tickets/103/evidence-upload-urls', { expectedVersion: 3, files });
+  assert.equal(await issue([f]), '200');
+  assert.equal(await issue([]), '422 VALIDATION_ERROR files');
+  assert.equal(await issue(Array(6).fill(f)), '422 VALIDATION_ERROR files');
+  assert.equal(await issue([f, { sizeBytes: 1 }]), '422 VALIDATION_ERROR files[1].contentType');
+  assert.equal(await issue([{ ...f, sizeBytes: 5_242_881 }]), '422 VALIDATION_ERROR files[0].sizeBytes');
+  assert.equal(await issue([{ ...f, contentType: 'image/gif' }]), '422 INVALID_IMAGE files');
+  assert.equal(await issue([{ ...f, name: 'a.jpg' }]), '400 BAD_REQUEST');
+});
+
+test('L03: chỉ tính lại giờ chạy khi đổi cron hoặc bật lại; không nhận null hay body rỗng', async () => {
+  const tr = createFixtureTransport();
+  const admin = await session(tr, 'admin.demo');
+  const on = await admin.patchSchedule(7, { expectedVersion: 1, isActive: true });
+  assert.ok(on.nextRunAt);
+  await new Promise((r) => setTimeout(r, 5));
+  const renamed = await admin.patchSchedule(7, { expectedVersion: 2, title: 'Tên mới', cronExpr: undefined });
+  assert.deepEqual([renamed.nextRunAt, renamed.cronExpr, renamed.version], [on.nextRunAt, on.cronExpr, 3]);
+  const recron = await admin.patchSchedule(7, { expectedVersion: 3, cronExpr: '0 0 8 * * *' });
+  assert.notEqual(recron.nextRunAt, on.nextRunAt);
+  assert.equal((await admin.patchSchedule(7, { expectedVersion: 4, isActive: false })).nextRunAt, null);
+  const call = await raw(tr, 'admin.demo');
+  assert.equal(await call('PATCH', '/schedules/7', { expectedVersion: 5 }), '422 VALIDATION_ERROR title');
+  assert.equal(await call('PATCH', '/schedules/7', { expectedVersion: 5, title: null }), '422 VALIDATION_ERROR title');
+  assert.equal(await call('PATCH', '/schedules/7', { expectedVersion: 5, cronExpr: 'hằng ngày' }), '422 INVALID_CRON cronExpr');
+});
+
+test('A04: kiểm độ dài và ký tự, tên đăng nhập đưa về chữ thường', async () => {
+  const tr = createFixtureTransport();
+  const admin = await session(tr, 'admin.demo');
+  const call = await raw(tr, 'admin.demo');
+  const ok = { username: ' FT.C ', fullName: ' FT C ', role: 'FT' as const, password: 'mat-khau-dai-12' };
+  assert.equal(await call('POST', '/users', { ...ok, password: 'ngan' }), '422 VALIDATION_ERROR password');
+  assert.equal(await call('POST', '/users', { ...ok, username: 'ab' }), '422 VALIDATION_ERROR username');
+  assert.equal(await call('POST', '/users', { ...ok, username: 'có dấu' }), '422 VALIDATION_ERROR username');
+  assert.equal(await call('POST', '/users', { ...ok, role: 'ADMIN' }), '422 VALIDATION_ERROR role');
+  const u = await admin.createUser(ok);
+  assert.deepEqual([u.username, u.fullName], ['ft.c', 'FT C']);
+  assert.equal(await call('POST', '/users', ok), '409 USERNAME_TAKEN');
+});
+
+test('lý do trả lại hết hiệu lực khi FT từ chối lượt đó; token chuyển máy thì máy cũ bị gỡ', async () => {
+  const tr = createFixtureTransport();
+  const cd = await session(tr, 'cd.demo');
+  const a = await session(tr, 'ft.a');
+  await cd.approve(105, { expectedVersion: 4, decision: 'not_ok', reason: 'Thiếu ảnh', ftUserId: 31 });
+  await a.reject(105, { expectedVersion: 5, reason: 'Bận' });
+  const w = await cd.assign(105, { expectedVersion: 6, ftUserId: 31 });
+  assert.equal(w.lastReworkReason, null);
+
+  await a.registerDevice({ deviceId: 'may-moi', deviceName: 'Máy mới', platform: 'ANDROID', pushToken: 'mock-install-a', registrationSeq: 1 });
+  const devs = (await (await session(tr, 'admin.demo')).listDevices(31)).items;
+  assert.deepEqual(devs.map((d) => [d.deviceId, d.isActive]), [['install-a', false], ['may-moi', true]]);
 });

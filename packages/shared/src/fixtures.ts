@@ -1,6 +1,8 @@
 // Transport giả cho chế độ FIXTURE (TS3, file 02): kho trong bộ nhớ, theo hợp đồng v1.1.1 và ma trận file 05.
 // Chỉ để dựng giao diện khi chưa có backend; không tính là đã ghép. Mỗi lần gọi createFixtureTransport là một kho riêng.
 import type { HttpRequest, HttpResponse, Transport } from './api.ts';
+import { badRequest, inputProblem, invalid, type Fail } from './fixture-input.ts';
+import { OPERATIONS } from './operations.ts';
 import { findTransition, type Action } from './transitions.ts';
 import { isOverdue } from './format.ts';
 import {
@@ -33,8 +35,8 @@ interface Rec {
   issuedKeys: Set<string>;
 }
 type Actor = User | 'SYSTEM' | 'SOURCE';
-type Fail = { status: number; code: string; message: string; field?: string; currentVersion?: number };
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const PRIORITIES: Priority[] = ['P1', 'P2', 'P3', 'P4'];
 const STATUSES: Status[] = ['WAITING_CD', 'WAITING_FT', 'IN_PROGRESS', 'PAUSED', 'PENDING_APPROVAL', 'CLOSED', 'REJECTED_BY_CD'];
 const ACTION_EVENT: Record<Action, EventAction> = {
@@ -135,12 +137,10 @@ export function createFixtureTransport(): Transport {
         const last = r.evidences[r.evidences.length - 1];
         last.reworkReason = x.reason!;
         last.reworkedAt = now().toISOString();
-        wo.lastReworkReason = x.reason!;
       }
       wo.assignmentNo++;
       wo.ftUserId = x.ftUserId!;
       wo.ftName = user(x.ftUserId)!.fullName;
-      if (typeof actor === 'object') wo.cdUserId = actor.id;
       if (x.dueAt) wo.dueAt = new Date(x.dueAt).toISOString();
       r.issuedKeys.clear();
       evFt = wo.ftUserId;
@@ -154,8 +154,11 @@ export function createFixtureTransport(): Transport {
         images: (x.imageKeys ?? []).map((k) => ({ objectKey: k, getUrl: null, expiresAt: null, errorCode: 'STORAGE_UNAVAILABLE' })),
         submittedAt: now().toISOString(), reworkReason: null, reworkedAt: null,
       });
-      wo.lastReworkReason = null;
     }
+    if (role === 'CD') wo.cdUserId = typeof actor === 'object' ? actor.id : null;
+    // Lý do trả lại chỉ thuộc lượt đang làm: giao lượt khác, FT từ chối hoặc nộp xong thì hết
+    if (action === 'approve_not_ok') wo.lastReworkReason = x.reason!;
+    else if (!['accept', 'pause', 'resume'].includes(action)) wo.lastReworkReason = null;
     if (wo.status === 'CLOSED' || wo.status === 'REJECTED_BY_CD') wo.closedAt = now().toISOString();
     addEvent(r, actor, evAction, from, evFt, x.reason ?? null);
   }
@@ -271,8 +274,10 @@ export function createFixtureTransport(): Transport {
   const fail = (status: number, code: string, message: string, field?: string, currentVersion?: number): never => {
     throw { status, code, message, field, currentVersion } satisfies Fail;
   };
+  /** Bỏ khoảng trắng hai đầu; rỗng thì null, như backend */
+  const trim = (v: unknown) => (typeof v === 'string' && v.trim()) || null;
   const reasonOf = (body: Record<string, unknown>) => {
-    const s = typeof body.reason === 'string' ? body.reason.trim() : '';
+    const s = trim(body.reason) ?? '';
     if (s.length < 1 || s.length > 500) fail(422, 'VALIDATION_ERROR', 'Cần nhập lý do (1–500 ký tự).', 'reason');
     return s;
   };
@@ -281,13 +286,19 @@ export function createFixtureTransport(): Transport {
     if (!(d > Date.now())) fail(422, 'VALIDATION_ERROR', 'Hạn xử lý phải sau giờ hiện tại.', 'dueAt');
     return v as string;
   };
+  const requireFt = (id: unknown) => {
+    if (!((id as number) >= 1)) throw invalid('ftUserId', 'Cần chọn FT đích.');
+    return activeFt(id) ?? fail(422, 'INVALID_FT', 'FT không tồn tại hoặc đã ngừng hoạt động.', 'ftUserId');
+  };
+  // shortcut: chỉ đếm 6 trường, không hiểu cron; biểu thức sai nghĩa thì chỉ backend thật bắt được
+  const requireCron = (v: string) => {
+    if (v.trim().split(/\s+/).length !== 6) fail(422, 'INVALID_CRON', 'Biểu thức cron phải đúng định dạng Spring 6 trường.', 'cronExpr');
+    return v.trim();
+  };
   const page = <T>(items: T[], q: URLSearchParams) => {
     const p = Number(q.get('page') ?? 0), size = Number(q.get('size') ?? 20);
     if (!(p >= 0) || !(size >= 1 && size <= 100)) fail(400, 'BAD_REQUEST', 'Tham số phân trang sai.');
     return { items: items.slice(p * size, p * size + size), page: p, size, total: items.length };
-  };
-  const roleIn = (me: User, roles: Role[]) => {
-    if (!roles.includes(me.role)) fail(403, 'FORBIDDEN', 'Không có quyền.');
   };
   const visible = (me: User, r: Rec | undefined) => {
     if (!r || (me.role === 'FT' && r.wo.ftUserId !== me.id)) fail(404, 'NOT_FOUND', 'Không tìm thấy WO.');
@@ -299,32 +310,26 @@ export function createFixtureTransport(): Transport {
     evidences: [...r.evidences].filter((e) => me.role !== 'FT' || e.submittedBy === me.id).reverse(),
     events: r.events,
   });
-  const idem = (key: string | undefined, scope: string, payload: unknown) => {
-    if (!key || !/^[0-9a-f-]{36}$/i.test(key)) fail(400, 'BAD_REQUEST', 'Thiếu Idempotency-Key.');
-    const k = scope + '|' + key, hash = JSON.stringify(payload), hit = idemKeys.get(k);
+  const idem = (key: string, scope: string, payload: unknown) => {
+    const k = scope + '|' + key.trim().toLowerCase(), hash = JSON.stringify(payload), hit = idemKeys.get(k);
     if (hit && hit.hash !== hash) fail(409, 'KEY_REUSED', 'Khóa đã dùng cho nội dung khác.');
     return { hit: hit && tickets.get(hit.ticketId)!.wo, save: (ticketId: number) => idemKeys.set(k, { hash, ticketId }) };
   };
 
-  // ---- T04–T11: kiểm theo thứ tự file 05 mục 6 ----
+  // ---- T04–T11: kiểm theo thứ tự file 05 mục 6 (vai trò, cú pháp và expectedVersion đã kiểm ở handle) ----
   function ticketAction(me: User, r: Rec | undefined, action: string, body: Record<string, unknown>): HttpResponse {
-    const opRoles: Record<string, Role[]> = { assign: ['CD'], reject: ['CD', 'FT'], accept: ['FT'], pause: ['FT'], resume: ['FT'], 'evidence-upload-urls': ['FT'], complete: ['FT'], approve: ['CD'] };
-    if (!opRoles[action]) fail(404, 'NOT_FOUND', 'Không có thao tác này.');
-    roleIn(me, opRoles[action]);
     const rec = visible(me, r);
-    const v = body.expectedVersion;
-    if (typeof v !== 'number' || v < 1) fail(422, 'VALIDATION_ERROR', 'Thiếu expectedVersion.', 'expectedVersion');
-    if (v !== rec.wo.version) fail(409, 'VERSION_CONFLICT', 'WO đã thay đổi. Hãy tải lại.', undefined, rec.wo.version);
+    if (body.expectedVersion !== rec.wo.version) fail(409, 'VERSION_CONFLICT', 'WO đã thay đổi. Hãy tải lại.', undefined, rec.wo.version);
 
     if (action === 'evidence-upload-urls') {
       if (rec.wo.status !== 'IN_PROGRESS') fail(409, 'INVALID_STATE', 'WO không ở trạng thái đang thực hiện.');
-      const files = Array.isArray(body.files) ? (body.files as { contentType?: string; sizeBytes?: number }[]) : [];
-      if (files.length < 1 || files.length > 5) fail(422, 'INVALID_IMAGE', 'Cần 1 đến 5 ảnh.', 'files');
-      for (const f of files) {
-        if (!['image/jpeg', 'image/png'].includes(f.contentType ?? '') || !(f.sizeBytes! >= 1 && f.sizeBytes! <= 5_242_880)) {
-          fail(422, 'INVALID_IMAGE', 'Ảnh JPEG/PNG, tối đa 5 MiB.', 'files');
-        }
-      }
+      const files = (body.files as { contentType?: string; sizeBytes?: number }[] | null | undefined) ?? [];
+      if (files.length < 1 || files.length > 5) throw invalid('files', 'Cần từ 1 đến 5 tệp ảnh mỗi lần.');
+      files.forEach((f, i) => {
+        if (!f?.contentType?.trim()) throw invalid(`files[${i}].contentType`, 'Cần nhập contentType.');
+        if (!(f.sizeBytes! >= 1 && f.sizeBytes! <= 5_242_880)) throw invalid(`files[${i}].sizeBytes`, 'Kích thước mỗi ảnh phải từ 1 đến 5.242.880 byte.');
+      });
+      if (!files.every((f) => ['image/jpeg', 'image/png'].includes(f.contentType!))) fail(422, 'INVALID_IMAGE', 'Chỉ hỗ trợ image/jpeg hoặc image/png.', 'files');
       const uploads = files.map((f) => {
         const objectKey = `tmp/${rec.wo.ticketId}/${rec.wo.assignmentNo}/${me.id}/${nextId()}.${f.contentType === 'image/png' ? 'png' : 'jpg'}`;
         rec.issuedKeys.add(objectKey);
@@ -334,23 +339,21 @@ export function createFixtureTransport(): Transport {
       return { status: 200, body: { uploads } };
     }
 
-    const a: Action =
-      action === 'approve' ? (body.decision === 'not_ok' ? 'approve_not_ok' : 'approve_ok') : (action as Action);
-    if (action === 'approve' && body.decision !== 'ok' && body.decision !== 'not_ok') fail(422, 'VALIDATION_ERROR', 'decision là ok hoặc not_ok.', 'decision');
+    const decision = trim(body.decision);
+    const a: Action = action === 'approve' ? (decision === 'not_ok' ? 'approve_not_ok' : 'approve_ok') : (action as Action);
     if (!findTransition(rec.wo.status, a, me.role)) fail(409, 'INVALID_STATE', 'Thao tác không hợp lệ ở trạng thái hiện tại.');
 
+    if (action === 'approve' && decision !== 'ok' && decision !== 'not_ok') throw invalid('decision', 'decision phải là ok hoặc not_ok.');
+
     const x: Parameters<typeof apply>[3] = {};
+    if (a === 'assign' || a === 'approve_not_ok') x.ftUserId = requireFt(body.ftUserId).id;
     if (a === 'reject' || a === 'pause' || a === 'approve_not_ok') x.reason = reasonOf(body);
-    if (a === 'assign' || a === 'approve_not_ok') {
-      if (!activeFt(body.ftUserId)) fail(422, 'INVALID_FT', 'FT không hợp lệ hoặc không hoạt động.', 'ftUserId');
-      x.ftUserId = body.ftUserId as number;
-    }
     if (a === 'assign') {
-      if (rec.wo.dueAt && body.dueAt !== undefined) fail(422, 'VALIDATION_ERROR', 'WO đã có hạn, không gửi lại dueAt.', 'dueAt');
+      if (rec.wo.dueAt && body.dueAt != null) fail(422, 'VALIDATION_ERROR', 'WO đã có hạn, không gửi lại dueAt.', 'dueAt');
       if (!rec.wo.dueAt) x.dueAt = futureDue(body.dueAt);
     }
     if (a === 'complete') {
-      const desc = typeof body.description === 'string' ? body.description.trim() : '';
+      const desc = trim(body.description) ?? '';
       const keys = (body.imageKeys as string[] | null | undefined) ?? [];
       if (desc.length > 2000) fail(422, 'VALIDATION_ERROR', 'Mô tả tối đa 2.000 ký tự.', 'description');
       if (keys.length > 5 || new Set(keys).size !== keys.length || keys.some((k) => !rec.issuedKeys.has(k))) {
@@ -371,28 +374,46 @@ export function createFixtureTransport(): Transport {
     const url = new URL(req.path, 'http://fixture');
     const q = url.searchParams;
     const seg = url.pathname.split('/').filter(Boolean);
-    const body = (req.body ?? {}) as Record<string, unknown>;
+    // Qua JSON như qua mạng: trường undefined biến mất
+    const body = JSON.parse(JSON.stringify(req.body ?? {})) as Record<string, unknown>;
     const route = `${req.method} /${seg.map((s) => (/^\d+$/.test(s) ? '{id}' : s)).join('/')}`;
     const id = Number(seg.find((s) => /^\d+$/.test(s)));
 
-    if (route === 'POST /auth/login') {
-      const u = users.find((x) => x.username === body.username && x.password === body.password && x.isActive);
+    const op = OPERATIONS.find((o) => `${o.method} ${o.path}` === route);
+
+    if (op?.operationId === 'login') {
+      const bad = inputProblem('login', q, body);
+      if (bad) throw bad;
+      const name = String(body.username).trim().toLowerCase();
+      const u = users.find((x) => x.username === name && x.password === body.password && x.isActive);
       if (!u) fail(401, 'UNAUTHENTICATED', 'Sai tài khoản hoặc mật khẩu.');
       return { status: 200, body: { accessToken: 'fixture-token-' + u!.id, expiresAt: iso(8 * 60), user: pub(u!) } };
     }
     const tokenId = Number(/^Bearer fixture-token-(\d+)$/.exec(req.headers.Authorization ?? '')?.[1]);
     const me = users.find((u) => u.id === tokenId && u.isActive);
     if (!me) return fail(401, 'UNAUTHENTICATED', 'Chưa đăng nhập hoặc hết phiên.');
+    if (!op) return fail(404, 'NOT_FOUND', 'Không có đường dẫn ' + route);
+    if (!(op.roles as readonly string[]).includes(me.role)) fail(403, 'FORBIDDEN', 'Không có quyền.');
+    if (op.path.includes('{id}') && !(id >= 1 && id <= 999_999_999_999_999)) throw badRequest('ID phải là số nguyên dương tối đa 15 chữ số.');
+    const idemKey = req.headers['Idempotency-Key'] ?? '';
+    if ((op.operationId === 'createTicket' || op.operationId === 'runScheduleNow') && !UUID.test(idemKey.trim())) throw badRequest('Idempotency-Key phải là UUID đủ 36 ký tự.');
+    // T11: ok kèm reason hoặc ftUserId là sai cấu trúc; T09: mỗi tệp chỉ có hai trường
+    if (op.operationId === 'approve' && trim(body.decision) === 'ok' && (body.reason != null || body.ftUserId != null)) throw badRequest();
+    if (op.operationId === 'issueUploadUrls' && Array.isArray(body.files) && body.files.some((f) => Object.keys(f ?? {}).some((k) => k !== 'contentType' && k !== 'sizeBytes'))) throw badRequest();
+    const problem = inputProblem(op.operationId, q, body);
+    if (problem) throw problem;
 
     switch (route) {
       case 'POST /auth/logout': {
+        if (body.deviceId === undefined && body.bindingId === undefined) return { status: 204 };
+        for (const f of ['deviceId', 'bindingId']) if (!trim(body[f])) throw invalid(f, 'Gửi {} hoặc đủ cả deviceId và bindingId khác rỗng.');
         const d = devices.find((x) => x.deviceId === body.deviceId && x.bindingId === body.bindingId && x.userId === me.id);
         if (d) Object.assign(d, { isActive: false, pushToken: null, hasPushToken: false });
         return { status: 204 };
       }
       case 'GET /users': {
-        roleIn(me, ['ADMIN', 'CD']);
-        if (me.role === 'CD' && (q.get('role') ?? 'FT') !== 'FT') fail(403, 'FORBIDDEN', 'CD chỉ xem FT.');
+        if (me.role === 'CD' && ((q.get('role') || 'FT') !== 'FT' || q.get('isActive') === 'false')) fail(403, 'FORBIDDEN', 'CD chỉ xem FT đang hoạt động.');
+        if (q.get('role') === 'ADMIN') throw badRequest('Chỉ hỗ trợ lọc role CD hoặc FT.');
         let list = users.filter((u) => u.role !== 'ADMIN').map(pub);
         if (me.role === 'CD') list = list.filter((u) => u.role === 'FT' && u.isActive).map((u) => ({ ...u, phone: null }));
         if (q.get('role')) list = list.filter((u) => u.role === q.get('role'));
@@ -400,46 +421,45 @@ export function createFixtureTransport(): Transport {
         return { status: 200, body: page(list, q) };
       }
       case 'POST /users': {
-        roleIn(me, ['ADMIN']);
-        if (users.some((u) => u.username === body.username)) fail(409, 'USERNAME_TAKEN', 'Tên đăng nhập đã có.', 'username');
-        if (body.role !== 'CD' && body.role !== 'FT') fail(422, 'VALIDATION_ERROR', 'Vai trò là CD hoặc FT.', 'role');
-        const u = { id: nextId(), username: String(body.username), fullName: String(body.fullName), phone: (body.phone as string) ?? null, role: body.role as Role, isActive: true, password: String(body.password) };
+        const username = String(body.username).trim().toLowerCase();
+        if (!/^[a-z0-9._-]{3,64}$/.test(username)) throw invalid('username', 'Tên đăng nhập chỉ gồm chữ thường, chữ số, chấm, gạch ngang hoặc gạch dưới.');
+        if (users.some((u) => u.username === username)) fail(409, 'USERNAME_TAKEN', 'Tên đăng nhập đã tồn tại.');
+        const u = { id: nextId(), username, fullName: trim(body.fullName)!, phone: trim(body.phone), role: body.role as Role, isActive: true, password: String(body.password) };
         users.push(u);
         return { status: 201, body: pub(u) };
       }
       case 'POST /devices': {
-        roleIn(me, ['FT']);
-        const s = body.registrationSeq;
-        if (typeof s !== 'number' || !Number.isInteger(s)) fail(s == null ? 422 : 400, s == null ? 'VALIDATION_ERROR' : 'BAD_REQUEST', 'registrationSeq sai.', 'registrationSeq');
-        let d = devices.find((x) => x.deviceId === body.deviceId);
-        if (d && (s as number) <= d.seq) fail(409, 'STALE_DEVICE_REGISTRATION', 'Yêu cầu đăng ký thiết bị đã cũ.');
+        if (body.pushToken === undefined) throw invalid('pushToken', 'pushToken bắt buộc có mặt, là null hoặc chuỗi.');
+        const s = body.registrationSeq as number;
+        const deviceId = trim(body.deviceId)!;
+        let d = devices.find((x) => x.deviceId === deviceId);
+        if (d && s <= d.seq) fail(409, 'STALE_DEVICE_REGISTRATION', 'Yêu cầu đăng ký thiết bị đã cũ.');
         if (!d) {
-          d = { id: nextId(), userId: me.id, deviceId: String(body.deviceId), deviceName: '', platform: 'ANDROID', isActive: true, hasPushToken: false, lastSeenAt: null, bindingId: '', seq: 0, pushToken: null };
+          d = { id: nextId(), userId: me.id, deviceId, deviceName: '', platform: 'ANDROID', isActive: true, hasPushToken: false, lastSeenAt: null, bindingId: '', seq: 0, pushToken: null };
           devices.push(d);
         }
-        const token = (body.pushToken as string | null) ?? null;
-        Object.assign(d, { userId: me.id, deviceName: String(body.deviceName), isActive: true, pushToken: token, hasPushToken: !!token, lastSeenAt: now().toISOString(), seq: s, bindingId: `fixture-binding-${nextId()}` });
+        const token = body.pushToken as string | null;
+        // Một token chỉ thuộc một máy: máy khác đang giữ token này thì bị gỡ
+        for (const x of devices) if (token && x !== d && x.pushToken === token) Object.assign(x, { isActive: false, pushToken: null, hasPushToken: false });
+        Object.assign(d, { userId: me.id, deviceName: trim(body.deviceName)!, isActive: true, pushToken: token, hasPushToken: !!token, lastSeenAt: now().toISOString(), seq: s, bindingId: `fixture-binding-${nextId()}` });
         const { seq: _s, pushToken: _p, ...dto } = d;
         return { status: 200, body: dto };
       }
       case 'GET /users/{id}/devices': {
-        roleIn(me, ['ADMIN']);
+        if (!user(id)) fail(404, 'NOT_FOUND', 'Không tìm thấy nhân viên.');
         return { status: 200, body: page(devices.filter((d) => d.userId === id).map(({ seq: _s, pushToken: _p, bindingId: _b, ...d }) => d), q) };
       }
       case 'DELETE /devices/{id}': {
-        roleIn(me, ['ADMIN']);
         const d = devices.find((x) => x.id === id) ?? fail(404, 'NOT_FOUND', 'Không có thiết bị.');
         Object.assign(d, { isActive: false, pushToken: null, hasPushToken: false });
         return { status: 204 };
       }
       case 'POST /devices/{id}/test-push': {
-        roleIn(me, ['ADMIN']);
         const d = devices.find((x) => x.id === id) ?? fail(404, 'NOT_FOUND', 'Không có thiết bị.');
         if (!d.isActive || !d.pushToken) fail(409, 'DEVICE_UNAVAILABLE', 'Thiết bị không dùng được.');
         return { status: 202, body: { mode: 'MOCK', result: 'RECORDED', deviceId: d.deviceId } };
       }
       case 'GET /users/{id}/history': {
-        roleIn(me, ['ADMIN', 'CD']);
         const from = q.get('from'), to = q.get('to'), day = /^\d{4}-\d{2}-\d{2}$/;
         if (!from || !to || !day.test(from) || !day.test(to)) fail(400, 'BAD_REQUEST', 'from, to dạng YYYY-MM-DD.');
         if (from! > to!) fail(422, 'VALIDATION_ERROR', 'from phải trước to.', 'from');
@@ -448,29 +468,27 @@ export function createFixtureTransport(): Transport {
         return { status: 200, body: page(historySample(id), q) };
       }
       case 'POST /tickets': {
-        roleIn(me, ['CD']);
-        const k = idem(req.headers['Idempotency-Key'], 'T01|' + me.id, body);
+        // So nội dung đã chuẩn hóa: thêm khoảng trắng hay đổi cách ghi múi giờ vẫn là cùng một yêu cầu
+        const fields = { title: trim(body.title)!, priority: body.priority as Priority, dueAt: new Date(body.dueAt as string).toISOString(), description: trim(body.description), targetObject: trim(body.targetObject) };
+        const k = idem(idemKey, 'T01|' + me.id, { ...fields, ftUserId: body.ftUserId ?? null });
         if (k.hit) return { status: 200, body: k.hit };
-        const title = typeof body.title === 'string' ? body.title.trim() : '';
-        if (title.length < 1 || title.length > 200) fail(422, 'VALIDATION_ERROR', 'Tiêu đề 1–200 ký tự.', 'title');
-        if (!PRIORITIES.includes(body.priority as Priority)) fail(422, 'VALIDATION_ERROR', 'Ưu tiên P1–P4.', 'priority');
-        const dueAt = futureDue(body.dueAt);
-        if (body.ftUserId !== undefined && !activeFt(body.ftUserId)) fail(422, 'INVALID_FT', 'FT không hoạt động.', 'ftUserId');
-        const r = create({ source: 'MANUAL', title, priority: body.priority as Priority, dueAt: new Date(dueAt).toISOString(), description: (body.description as string) ?? null, targetObject: (body.targetObject as string) ?? null }, me);
-        if (body.ftUserId !== undefined) apply(r, 'assign', me, { ftUserId: body.ftUserId as number });
+        futureDue(body.dueAt);
+        const ft = body.ftUserId == null ? null : requireFt(body.ftUserId);
+        const r = create({ source: 'MANUAL', ...fields }, me);
+        if (ft) apply(r, 'assign', me, { ftUserId: ft.id });
         k.save(r.wo.ticketId);
         return { status: 201, body: r.wo };
       }
       case 'GET /tickets': {
         let list = [...tickets.values()].map((r) => r.wo);
         if (me.role === 'FT') list = list.filter((w) => w.ftUserId === me.id);
-        const st = q.get('status')?.split(',');
-        if (st?.some((s) => !STATUSES.includes(s as Status))) fail(422, 'VALIDATION_ERROR', 'Trạng thái không hợp lệ.', 'status');
+        const st = q.get('status')?.trim() ? q.get('status')!.split(',').map((s) => s.trim()) : undefined;
+        if (st?.some((s) => !STATUSES.includes(s as Status))) throw badRequest('Trạng thái status không hợp lệ.');
         if (st) list = list.filter((w) => st.includes(w.status));
         if (q.get('source')) list = list.filter((w) => w.source === (q.get('source') as Source));
         if (q.get('priority')) list = list.filter((w) => w.priority === q.get('priority'));
         if (q.get('ftUserId')) list = list.filter((w) => w.ftUserId === Number(q.get('ftUserId')));
-        const code = q.get('woCode')?.toUpperCase();
+        const code = q.get('woCode')?.trim().toUpperCase();
         if (code) list = list.filter((w) => w.woCode.includes(code));
         if (q.get('overdue') === 'true') list = list.filter((w) => isOverdue(w));
         const sort = q.get('sort');
@@ -482,16 +500,12 @@ export function createFixtureTransport(): Transport {
         );
         return { status: 200, body: page(list, q) };
       }
-      case 'GET /tickets/{id}': {
-        if (['page', 'size', 'sort'].some((p) => q.has(p))) fail(400, 'BAD_REQUEST', 'T03 không phân trang.');
+      case 'GET /tickets/{id}':
         return { status: 200, body: detail(me, visible(me, tickets.get(id))) };
-      }
       case 'POST /alarms': {
-        roleIn(me, ['ADMIN', 'CD']);
-        const a = body as unknown as AlarmRequest;
-        if (!SEVERITY_PRIORITY[a.severity]) fail(422, 'VALIDATION_ERROR', 'Mức độ không hợp lệ.', 'severity');
-        const sys = String(a.sourceSystem).trim().toUpperCase();
-        const key = sys + '|' + String(a.externalTicketId).trim();
+        const a = Object.fromEntries(Object.entries(body).map(([k, v]) => [k, trim(v)])) as unknown as AlarmRequest;
+        const sys = a.sourceSystem.toUpperCase();
+        const key = sys + '|' + a.externalTicketId;
         const existing = tickets.get(sourceKeys.get(key) ?? -1);
         if (existing) {
           const done = existing.wo.status === 'CLOSED' || existing.wo.status === 'REJECTED_BY_CD';
@@ -503,13 +517,12 @@ export function createFixtureTransport(): Transport {
           }
           return { status: 200, body: existing.wo };
         }
-        const r = create({ source: 'ALARM', sourceSystem: sys, externalTicketId: String(a.externalTicketId).trim(), title: a.title, targetObject: a.targetObject, priority: SEVERITY_PRIORITY[a.severity] }, 'SOURCE');
+        const r = create({ source: 'ALARM', sourceSystem: sys, externalTicketId: a.externalTicketId, title: a.title, targetObject: a.targetObject, priority: SEVERITY_PRIORITY[a.severity] }, 'SOURCE');
         addAlarm(r, a);
         sourceKeys.set(key, r.wo.ticketId);
         return { status: 201, body: r.wo };
       }
       case 'GET /dashboard/summary': {
-        roleIn(me, ['ADMIN', 'CD']);
         const all = [...tickets.values()].map((r) => r.wo);
         const count = <K extends string>(keys: K[], f: (w: Wo) => K) =>
           Object.fromEntries(keys.map((k) => [k, all.filter((w) => f(w) === k).length])) as Record<K, number>;
@@ -526,30 +539,40 @@ export function createFixtureTransport(): Transport {
         };
       }
       case 'GET /schedules':
-        roleIn(me, ['ADMIN']);
         return { status: 200, body: page(schedules, q) };
       case 'POST /schedules': {
-        roleIn(me, ['ADMIN']);
-        const ft = activeFt(body.ftUserId) ?? fail(422, 'INVALID_FT', 'FT không hoạt động.', 'ftUserId');
-        const s: Schedule = { ...(body as unknown as Schedule), id: nextId(), ftName: ft.fullName, nextRunAt: body.isActive ? iso(5) : null, version: 1 };
+        const cronExpr = requireCron(body.cronExpr as string);
+        const ft = requireFt(body.ftUserId);
+        const s: Schedule = { ...(body as unknown as Schedule), title: trim(body.title)!, cronExpr, id: nextId(), ftName: ft.fullName, nextRunAt: body.isActive ? iso(5) : null, version: 1 };
         schedules.push(s);
         return { status: 201, body: s };
       }
       case 'PATCH /schedules/{id}': {
-        roleIn(me, ['ADMIN']);
         const s = schedules.find((x) => x.id === id) ?? fail(404, 'NOT_FOUND', 'Không có lịch.');
         if (body.expectedVersion !== s.version) fail(409, 'VERSION_CONFLICT', 'Lịch đã thay đổi.', undefined, s.version);
         const { expectedVersion: _v, ...changes } = body;
-        Object.assign(s, changes, { version: s.version + 1 });
-        s.nextRunAt = s.isActive ? iso(5) : null;
+        const names = Object.keys(changes);
+        for (const f of names) if (changes[f] === null) throw invalid(f, 'Không nhận giá trị null. Bỏ trường nếu không đổi.');
+        if (names.length === 0) throw invalid('title', 'Cần truyền ít nhất một trường cần cập nhật.');
+        const next = { ...s, ...changes, version: s.version + 1 } as Schedule;
+        if (!(next.durationMinutes >= 1 && next.durationMinutes <= 525_600)) throw invalid('durationMinutes', 'durationMinutes phải từ 1 đến 525600.');
+        next.title = trim(next.title) ?? '';
+        if (!next.title || next.title.length > 200) throw invalid('title', 'Tiêu đề phải từ 1 đến 200 ký tự.');
+        if (!next.cronExpr || next.cronExpr.length > 120) throw invalid('cronExpr', 'cronExpr từ 1 đến 120 ký tự.');
+        next.cronExpr = requireCron(next.cronExpr);
+        // Chỉ tắt lịch thì không cần FT còn hoạt động
+        if (!(names.length === 1 && next.isActive === false)) requireFt(next.ftUserId);
+        // Mốc chạy chỉ tính lại khi đổi cron hoặc bật lại lịch
+        if (!next.isActive) next.nextRunAt = null;
+        else if (!s.nextRunAt || next.cronExpr !== s.cronExpr) next.nextRunAt = iso(5);
+        Object.assign(s, next);
         s.ftName = user(s.ftUserId)?.fullName ?? null;
         return { status: 200, body: s };
       }
       case 'POST /schedules/{id}/run-now': {
-        roleIn(me, ['ADMIN']);
-        const s = schedules.find((x) => x.id === id) ?? fail(404, 'NOT_FOUND', 'Không có lịch.');
-        const k = idem(req.headers['Idempotency-Key'], 'L04|' + me.id + '|' + id, body);
+        const k = idem(idemKey, 'L04|' + me.id, { scheduleId: id });
         if (k.hit) return { status: 200, body: k.hit };
+        const s = schedules.find((x) => x.id === id) ?? fail(404, 'NOT_FOUND', 'Không có lịch.');
         const ft = activeFt(s.ftUserId);
         const r = create({ source: 'SCHEDULED', scheduleId: s.id, title: s.title, priority: s.priority, dueAt: iso(s.durationMinutes) }, 'SYSTEM', ft ? null : 'SCHEDULE_FT_INACTIVE');
         if (ft) apply(r, 'assign', 'SYSTEM', { ftUserId: ft.id });
@@ -557,8 +580,7 @@ export function createFixtureTransport(): Transport {
         return { status: 201, body: r.wo };
       }
     }
-    if (req.method === 'POST' && seg[0] === 'tickets' && seg.length === 3) return ticketAction(me, tickets.get(id), seg[2], body);
-    return fail(404, 'NOT_FOUND', 'Không có đường dẫn ' + route);
+    return ticketAction(me, tickets.get(id), seg[2], body);
   }
 
   return async (req) => {
