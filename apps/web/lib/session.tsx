@@ -75,7 +75,7 @@ export function useSession() {
 /**
  * Đọc dữ liệu theo phiên hiện tại. Hủy request cũ khi đổi tham số, đổi người hoặc rời trang,
  * nên kết quả của phiên trước không ghi đè màn hình của phiên sau.
- * pollMs: hỏi lại định kỳ (danh sách và chi tiết WO dùng 5 giây, file 07 W03).
+ * pollMs: hỏi lại định kỳ (các trang đang mở dùng 5 giây, file 07 W03).
  */
 export function useApiData<T>(load: (api: Api, signal: AbortSignal) => Promise<T>, deps: unknown[], pollMs?: number) {
   const { user } = useSession();

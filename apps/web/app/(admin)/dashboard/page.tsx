@@ -15,7 +15,7 @@ function Card({ label, value, filter }: { label: string; value: number; filter: 
 }
 
 export default function DashboardPage() {
-  const { data, error, loading, reload } = useApiData((api, signal) => api.getSummary({ signal }), []);
+  const { data, error, loading, reload } = useApiData((api, signal) => api.getSummary({ signal }), [], 5000);
 
   return (
     <>
