@@ -1,8 +1,8 @@
 import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { allowedActions, ApiError, formatDue, formatTime, isOverdue, SOURCE_LABEL, STATUS_LABEL, type Action, type WoDetail } from '@wo/shared';
-import { onJobsChanged } from '../../push/inbox';
+import { jobsChanged, onJobsChanged } from '../../push/inbox';
 import { useSession } from '../../session';
 import { c, radius } from '../../theme';
 
@@ -16,6 +16,7 @@ const GONE = 'Việc không còn được giao cho bạn.';
 export default function JobDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { api } = useSession();
+  const navigation = useNavigation();
   const [wo, setWo] = useState<WoDetail>();
   const [error, setError] = useState<string>();
   const [refreshing, setRefreshing] = useState(false);
@@ -77,7 +78,9 @@ export default function JobDetailScreen() {
       if (action === 'reject') {
         // T05 của FT trả receipt 3 trường, không đọc như WO; việc rời khỏi danh sách của mình
         await api.reject(wo.ticketId, { ...req, reason: r });
-        router.back();
+        // back() lùi màn trên cùng: đã rời màn này thì không lùi nhầm màn khác, chỉ báo màn đang mở đọc lại
+        if (navigation.isFocused()) router.back();
+        else jobsChanged();
         Alert.alert('Đã từ chối', `${wo.woCode}: ${DONE.reject}`);
         return;
       }
