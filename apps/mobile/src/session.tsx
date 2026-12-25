@@ -169,6 +169,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         gen++;
         // Không còn nháp của chính FT này: xóa ảnh trên máy (của FT khác, của lần app tắt trước, hoặc nén xong sau khi đăng xuất)
         if (!keepDraftsOf(res.user.id)) clearPhotoFiles();
+        // Phiên trước có thể hết hạn chứ không đăng xuất: thông báo cũ có thể là của FT khác
+        push.clearShown();
         save({ accessToken: res.accessToken, expiresAt: res.expiresAt, user: res.user, binding: null });
         setNotice(null);
         setUser(res.user);
@@ -191,6 +193,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         // Tự đăng xuất: bỏ nháp hoàn thành và file ảnh (M02 mục 3)
         drafts.clear();
         clearPhotoFiles();
+        push.clearShown();
         setUser(null);
         setDevice('idle');
         // Đang đăng ký lại hoặc lần gần nhất lỗi: server có thể đã cấp binding mới mà app chưa biết, A02 trả 204 cũng chưa chắc đã gỡ

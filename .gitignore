@@ -8,6 +8,8 @@ web-build/
 .expo/
 .kotlin/
 android/
+# Mã native tự viết của module nội bộ, không phải thư mục sinh ra
+!apps/mobile/modules/*/android/
 ios/
 *.log
 npm-debug.*

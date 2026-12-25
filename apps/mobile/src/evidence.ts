@@ -27,6 +27,13 @@ export function keepDraftsOf(userId: number): boolean {
 
 /** Link xem ảnh đã nộp đang giữ, theo objectKey; xóa cùng nháp khi hết phiên */
 export const imageLinks = new Map<string, EvidenceImage>();
+
+/** Mất việc (404 hoặc về CD): bỏ nháp mọi lượt của việc đó và link ảnh (M03). Link của việc khác được cấp lại khi mở */
+export function forgetTicket(userId: number, ticketId: number) {
+  for (const k of drafts.keys()) if (k.startsWith(`${userId}:${ticketId}:`)) drafts.delete(k);
+  imageLinks.clear();
+}
+
 const RENEW_MS = 5 * 60_000;
 
 /**

@@ -34,7 +34,7 @@ Không có backend giả riêng. Client trong `packages/shared` nhận một tra
 | --- | --- |
 | `NEXT_PUBLIC_DATA_MODE`, `EXPO_PUBLIC_DATA_MODE` | `FIXTURE` (mặc định) hoặc `HTTP` |
 | `NEXT_PUBLIC_API_BASE_URL` | Mặc định `http://localhost:8080` |
-| `EXPO_PUBLIC_API_BASE_URL` | IP LAN của máy chạy backend, ví dụ `http://192.168.1.20:8080` |
+| `EXPO_PUBLIC_API_BASE_URL` | Bản release: địa chỉ `https://`. Bản debug: được dùng IP LAN, ví dụ `http://192.168.1.20:8080` |
 | `EXPO_PUBLIC_PUSH_PROVIDER` | `MOCK` (mặc định) hoặc `FCM`; đổi giá trị phải build lại bản native |
 
 Chạy với backend thật (nhánh `nam/BE`, cổng 8080): đặt hai biến `…_DATA_MODE=HTTP` và `…_API_BASE_URL` trong `apps/web/.env.local`, `apps/mobile/.env.local` rồi khởi động lại web và Metro. Mở web bằng đúng `http://localhost:3000` (backend chỉ cho nguồn này). Điện thoại cắm USB thì dùng `http://127.0.0.1:8080` và `adb reverse` cho cổng 8081, 8080, 9000 (MinIO, để tải ảnh).
@@ -65,7 +65,9 @@ Bản dev khi mở lại có thể dừng ở màn chọn máy chủ của Expo 
 3. `cd android` rồi `.\gradlew assembleRelease "-Pandroid.cmakeVersion=3.31.6" -PreactNativeArchitectures=arm64-v8a`.
 4. `adb install -r app\build\outputs\apk\release\app-release.apk`. Bản này thay bản dev (cùng package, cùng khóa ký debug), giữ phiên đăng nhập.
 
-`plugins/with-demo-android.js` thêm ba thứ vào bản native: kênh thông báo ưu tiên cao `wo_assignments` (mã kênh khai ở `firebase.json`), quyền gọi `http://` cho bản release, và giữ intent của thông báo để chạm vào là mở đúng WO cả khi Android đã giết app chạy nền.
+`plugins/with-demo-android.js` thêm hai thứ vào bản native: kênh thông báo ưu tiên cao `wo_assignments` (mã kênh khai ở `firebase.json`), và giữ intent của thông báo để chạm vào là mở đúng WO cả khi Android đã giết app chạy nền. `modules/wo-notifications` là module Kotlin nội bộ: xóa thông báo khi đăng xuất và xem kênh có bị tắt không.
+
+Bản release chỉ gọi được `https://` (API và MinIO). Muốn chạy qua `http://` trong mạng LAN hoặc `adb reverse` thì dùng bản debug ở trên.
 
 ## Thông báo đẩy (Firebase)
 

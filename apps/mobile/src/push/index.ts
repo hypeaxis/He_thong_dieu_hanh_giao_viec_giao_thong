@@ -15,6 +15,8 @@ export interface PushAdapter {
   onForeground(cb: (data: PushPayload) => void): () => void;
   /** Chạm thông báo (nền hoặc khởi động nguội) */
   onOpened(cb: (data: PushPayload) => void): () => void;
+  /** Xóa thông báo của app còn trên thanh thông báo (M02 bước 3) */
+  clearShown(): void;
 }
 
 const noop = () => () => {};
@@ -45,6 +47,7 @@ const mockAdapter = (installId: () => Promise<string>): PushAdapter => ({
   hasPermission: async () => true,
   getToken: async () => 'mock-' + (await installId()),
   onTokenChange: noop,
+  clearShown() {},
   onForeground: (cb) => on(mock.fg, cb),
   onOpened(cb) {
     if (mock.held) cb(mock.held);

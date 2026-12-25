@@ -1,5 +1,5 @@
 // Cấu hình native cho bản demo, chạy lúc prebuild. Đổi file này phải prebuild và build lại.
-const { AndroidConfig, withAndroidManifest, withMainActivity, withMainApplication } = require('expo/config-plugins');
+const { withMainActivity, withMainApplication } = require('expo/config-plugins');
 // Cùng mã kênh với kênh mặc định của FCM
 const CHANNEL_ID = require('../firebase.json')['react-native'].messaging_android_notification_channel_id;
 
@@ -43,11 +43,4 @@ const withNotificationIntent = (config) =>
     return c;
   });
 
-// shortcut: bản release mặc định chặn http; demo gọi backend và MinIO qua http trong mạng nội bộ. Có HTTPS thì bỏ dòng này.
-const withHttp = (config) =>
-  withAndroidManifest(config, (c) => {
-    AndroidConfig.Manifest.getMainApplicationOrThrow(c.modResults).$['android:usesCleartextTraffic'] = 'true';
-    return c;
-  });
-
-module.exports = (config) => withHttp(withNotificationIntent(withChannel(config)));
+module.exports = (config) => withNotificationIntent(withChannel(config));

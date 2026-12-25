@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { draftKey, drafts, fitPixels, imageLinks, judgeAfterError, keepDraftsOf, MAX_PIXELS, photoProblem, resetUploads, reuseLink, settleDraft, type Photo, UploadCountError, uploadPending } from './evidence.ts';
+import { draftKey, drafts, fitPixels, forgetTicket, imageLinks, judgeAfterError, keepDraftsOf, MAX_PIXELS, photoProblem, resetUploads, reuseLink, settleDraft, type Photo, UploadCountError, uploadPending } from './evidence.ts';
 
 const sent = { assignmentNo: 2, version: 7 };
 const ev = (assignmentNo: number) => ({ assignmentNo }) as never;
@@ -75,6 +75,16 @@ test('đăng nhập lại sau khi hết phiên: đúng FT thì còn nháp, FT kh
   drafts.set(draftKey(31, 101, 1), { text: 'x', photos: [] });
   assert.equal(keepDraftsOf(3), false);
   assert.equal(drafts.size, 0);
+});
+
+test('mất việc: bỏ nháp mọi lượt của đúng việc đó, giữ nháp việc khác', () => {
+  drafts.clear();
+  for (const [t, n] of [[10, 1], [10, 2], [101, 1]]) drafts.set(draftKey(3, t, n), { text: 'x', photos: [] });
+  imageLinks.set('k', {} as never);
+  forgetTicket(3, 10); // mã 101 bắt đầu bằng 10, không được lẫn
+  assert.deepEqual([...drafts.keys()], [draftKey(3, 101, 1)]);
+  assert.equal(imageLinks.size, 0);
+  drafts.clear();
 });
 
 test('tải ảnh: số link lệch số ảnh thì dừng, không PUT', async () => {

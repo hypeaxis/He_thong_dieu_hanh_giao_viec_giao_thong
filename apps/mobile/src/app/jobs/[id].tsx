@@ -3,7 +3,7 @@ import { ActivityIndicator, Alert, AppState, Image, Modal, Pressable, RefreshCon
 import { router, useFocusEffect, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { allowedActions, ApiError, formatDue, formatTime, isOverdue, SOURCE_LABEL, STATUS_LABEL, type Action, type EvidenceImage, type WoDetail } from '@wo/shared';
-import { imageLinks, reuseLink } from '../../evidence';
+import { forgetTicket, imageLinks, reuseLink } from '../../evidence';
 import { reasonStep } from '../../jobs';
 import { jobsChanged, onJobsChanged } from '../../push/inbox';
 import { useSession } from '../../session';
@@ -18,7 +18,7 @@ const GONE = 'Việc không còn được giao cho bạn.';
 
 export default function JobDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { api } = useSession();
+  const { api, user } = useSession();
   const navigation = useNavigation();
   const [wo, setWo] = useState<WoDetail>();
   const [error, setError] = useState<string>();
@@ -32,6 +32,12 @@ export default function JobDetailScreen() {
   const inflight = useRef<AbortController | null>(null);
 
   const ticketId = Number(id);
+  const userId = user?.id;
+  const gone = useCallback(() => {
+    if (userId) forgetTicket(userId, ticketId);
+    setWo(undefined);
+    setError(GONE);
+  }, [userId, ticketId]);
   const load = useCallback(() => {
     if (!(ticketId > 0)) return;
     inflight.current?.abort();
@@ -43,20 +49,20 @@ export default function JobDetailScreen() {
         (d) => {
           if (ac.signal.aborted) return;
           // WAITING_CD/REJECTED_BY_CD: không còn của FT này, không hiện dữ liệu cũ (M03)
-          if (d.status === 'WAITING_CD' || d.status === 'REJECTED_BY_CD') return (setWo(undefined), setError(GONE));
+          if (d.status === 'WAITING_CD' || d.status === 'REJECTED_BY_CD') return gone();
           setWo({ ...d, evidences: d.evidences.map((e) => ({ ...e, images: e.images.map(reuseLink) })) });
           setError(undefined);
         },
         (e) => {
           if (ac.signal.aborted) return;
-          if (e instanceof ApiError && e.status === 404) return (setWo(undefined), setError(GONE));
+          if (e instanceof ApiError && e.status === 404) return gone();
           // Lỗi mạng khi đã có dữ liệu: giữ bản đang xem, báo không làm mới được
           setError('Không tải được việc. Kéo xuống để thử lại.');
         },
       )
       .finally(() => !ac.signal.aborted && setRefreshing(false));
     return () => ac.abort();
-  }, [api, ticketId]);
+  }, [api, ticketId, gone]);
   // Đọc lại khi màn này được mở, quay về, hoặc app từ nền lên (CD có thể vừa duyệt)
   useFocusEffect(
     useCallback(() => {
@@ -105,8 +111,7 @@ export default function JobDetailScreen() {
         setMsg({ text: `${e.body.message} Việc vừa thay đổi, xem bản mới rồi quyết định lại.`, bad: true });
         load();
       } else if (e.status === 404) {
-        setWo(undefined);
-        setError(GONE);
+        gone();
       } else {
         setMsg({ text: e.body.fieldErrors[0]?.message ?? e.body.message, bad: true });
       }
