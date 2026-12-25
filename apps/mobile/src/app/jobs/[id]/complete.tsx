@@ -24,8 +24,8 @@ export default function CompleteScreen() {
   const [picking, setPicking] = useState(false);
   const [msg, setMsg] = useState<string>();
   const [photoMsg, setPhotoMsg] = useState<string>();
-  // Đã có ảnh tải lỗi hoặc bị từ chối: nếu FT bỏ hết ảnh thì hỏi lại trước khi nộp chỉ chữ (M04)
-  const [photoFailed, setPhotoFailed] = useState(false);
+  // Đã bấm Gửi kèm ảnh mà chưa nộp được, vì bất kỳ lỗi gì: nếu FT bỏ hết ảnh thì hỏi lại trước khi nộp chỉ chữ (M04)
+  const [triedPhotos, setTriedPhotos] = useState(false);
 
   const key = wo && user ? draftKey(user.id, wo.ticketId, wo.assignmentNo) : undefined;
 
@@ -60,8 +60,10 @@ export default function CompleteScreen() {
 
   // Mọi thay đổi chữ/ảnh ghi vào nháp, rời màn rồi quay lại vẫn còn
   function keep(next: { text?: string; photos?: Photo[] }) {
-    const t = next.text ?? text;
-    const p = next.photos ?? photos;
+    // Lấy phần còn lại từ nháp, không từ state: chữ gõ trong lúc chờ xử lý ảnh chưa có trong state của lần gọi này
+    const old = key ? drafts.get(key) : undefined;
+    const t = next.text ?? old?.text ?? text;
+    const p = next.photos ?? old?.photos ?? photos;
     if (next.text !== undefined) setText(t);
     if (next.photos !== undefined) setPhotos(p);
     if (key) drafts.set(key, { text: t, photos: p });
@@ -90,12 +92,13 @@ export default function CompleteScreen() {
     const description = text.trim();
     if (!description && photos.length === 0) return setMsg('Cần mô tả hoặc ít nhất 1 ảnh.');
     if (description.length > MAX_DESCRIPTION) return setMsg(`Mô tả tối đa ${MAX_DESCRIPTION.toLocaleString('vi-VN')} ký tự.`);
-    if (photoFailed && photos.length === 0 && !textOnlyOk) {
-      return Alert.alert('Nộp chỉ mô tả?', 'Ảnh lỗi đã bị bỏ hết. Lượt này sẽ chỉ có mô tả, không có ảnh.', [
+    if (triedPhotos && photos.length === 0 && !textOnlyOk) {
+      return Alert.alert('Nộp chỉ mô tả?', 'Bạn đã bỏ hết ảnh. Lượt này sẽ chỉ có mô tả, không có ảnh.', [
         { text: 'Để tôi thêm ảnh', style: 'cancel' },
         { text: 'Nộp chỉ mô tả', onPress: () => void submit(true) },
       ]);
     }
+    if (photos.length > 0) setTriedPhotos(true);
     // Kiểm tra từng ảnh trước khi xin link; báo cạnh ảnh
     const bad = photos.map((p) => ({ ...p, error: photoProblem(p) ?? undefined }));
     if (bad.some((p) => p.error)) {
@@ -118,10 +121,7 @@ export default function CompleteScreen() {
       });
       if (left()) return;
       keep({ photos: up.photos });
-      if (!up.ok) {
-        setPhotoFailed(true);
-        return setPhotoMsg('Có ảnh chưa tải lên được. Bấm Gửi để thử lại, hoặc bỏ ảnh lỗi.');
-      }
+      if (!up.ok) return setPhotoMsg('Có ảnh chưa tải lên được. Bấm Gửi để thử lại, hoặc bỏ ảnh lỗi.');
       const imageKeys = up.photos.map((p) => p.objectKey!);
       await api.complete(wo.ticketId, { expectedVersion: sent.version, ...(description ? { description } : {}), imageKeys });
       if (left()) {
@@ -137,7 +137,6 @@ export default function CompleteScreen() {
         if (e.body.code === 'INVALID_IMAGE' || fe?.field === 'imageKeys' || fe?.field === 'files') {
           // Server từ chối ảnh: giữ ảnh, bỏ khóa cũ để lần sau xin link mới; không tự bỏ ảnh để gửi chữ
           keep({ photos: resetUploads(photos) });
-          setPhotoFailed(true);
           setPhotoMsg(fe?.message ?? e.body.message);
         } else setMsg(fe?.message ?? e.body.message);
         return;
